@@ -37,6 +37,8 @@ export default function AppPage() {
 
         <OsNav />
 
+        <div className={styles.content}>
+
         {importOpen ? (
           <ListImport
             sourceText={csvText}
@@ -69,6 +71,7 @@ export default function AppPage() {
             <ParcelDetail />
           </div>
         ) : null}
+        </div>
 
         <Copilot />
       </main>
