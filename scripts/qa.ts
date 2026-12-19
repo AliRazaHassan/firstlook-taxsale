@@ -18,6 +18,7 @@ import {
   toCanonicalCsv,
 } from "../lib/engine/importList";
 import { parseTaxSaleCsv } from "../lib/engine/ingest";
+import { AlertSnapshotSchema, TokenSchema, confirmEmail, digestAllowed, digestEmail, dueForEmail, hashToken, newToken, secretMatches, snapshotList, unsubscribeSignature, verifyUnsubscribe } from "../lib/alerts/core";
 import { alertsToSend, buildNotifications, listSaleDate, pruneIds, unreadCount } from "../lib/engine/notifications";
 import { attachRiskFlags, parcelRiskFlags, summarizeRisk, uncheckedRisks } from "../lib/engine/riskFlags";
 import {
@@ -675,6 +676,36 @@ function run() {
   assert(alerts.every((n) => n.severity !== "info" && !readIds.has(n.id)), "browser alerts skip info and read items");
   assert.deepEqual(pruneIds(["gone", soonNotes[1].id], soonNotes), [soonNotes[1].id]);
   assert.deepEqual(buildNotifications({ holdings: [], list: null, auctionBudget: null }), [], "nothing loaded, nothing due");
+
+  // Email alerts: tokens, snapshot, what is due, and the email itself
+  const tok = newToken();
+  assert(TokenSchema.safeParse(tok).success, "tokens are URL-safe and long");
+  assert.notEqual(newToken(), tok);
+  assert.equal(hashToken(tok).length, 64);
+  assert(secretMatches("s3cret", "s3cret") && !secretMatches("s3cret", "nope") && !secretMatches(undefined, ""), "cron secret check");
+  const sig = unsubscribeSignature(42, "k");
+  assert(verifyUnsubscribe(42, sig, "k"), "signed unsubscribe link verifies");
+  assert(!verifyUnsubscribe(43, sig, "k") && !verifyUnsubscribe(42, sig, "other") && !verifyUnsubscribe(42, sig, undefined), "a changed id or key fails");
+  const slim = snapshotList([{ sale_date: "2026-08-04", lookAtFirst: true, maxBidStatus: "provisional", riskSummary: { verdict: "verify" }, owner: "JANE DOE", notes: "x" } as never]);
+  assert.deepEqual(slim, [{ sale_date: "2026-08-04", lookAtFirst: true, maxBidStatus: "provisional", riskSummary: { verdict: "verify" } }], "only notification fields leave the browser");
+  assert(!AlertSnapshotSchema.safeParse({ holdings: [{ bad: true }], list: null, auctionBudget: null }).success, "bad holdings are rejected");
+  const snap = AlertSnapshotSchema.parse({ holdings: [ga], list: notifyList, auctionBudget: 0 });
+  const dueNow = dueForEmail(snap, new Set(), at("2026-08-01"));
+  assert(dueNow.length > 0 && dueNow.every((n) => n.severity !== "info"), "emails carry urgent and due-soon only");
+  assert(dueNow.some((n) => n.id === "budget:2026-08-04"));
+  assert.equal(dueForEmail(snap, new Set(dueNow.map((n) => n.id)), at("2026-08-01")).length, 0, "nothing is emailed twice");
+  assert(digestAllowed(null) && !digestAllowed(at("2026-08-01"), new Date(at("2026-08-01").getTime() + 3_600_000)), "at most one digest per 20 hours");
+  assert(digestAllowed(at("2026-08-01"), at("2026-08-02")));
+  const mail = digestEmail([{ id: "x", severity: "urgent", title: "Overdue: <b>1 OAK</b>", body: "A & B", target: "holdings", actionLabel: "Open" }], { app: "https://app.example/app", unsubscribe: "https://app.example/u?s=1&sig=a" });
+  assert.equal(mail.subject, "FirstLook: Overdue: <b>1 OAK</b>");
+  assert(mail.html.includes("Overdue: &lt;b&gt;1 OAK&lt;/b&gt;") && mail.html.includes("A &amp; B") && !mail.html.includes("<b>1 OAK"), "digest HTML is escaped");
+  assert(mail.text.includes("Stop these emails: https://app.example/u?s=1&sig=a"), "plain text has the unsubscribe link");
+  const two = digestEmail([
+    { id: "u", severity: "urgent", title: "A", body: "a", target: "holdings", actionLabel: "Open" },
+    { id: "s", severity: "soon", title: "B", body: "b", target: "auction", actionLabel: "Open" },
+  ], { app: "a", unsubscribe: "b" });
+  assert.equal(two.subject, "FirstLook: 2 things need attention (1 urgent)");
+  assert(confirmEmail({ confirm: "https://app.example/c?token=t" }).text.includes("https://app.example/c?token=t"));
 
   // Rate limiting keys on the address the proxy saw, not what the client typed first
   const spoofA = new Request("https://firstlook.local/a", { headers: { "x-forwarded-for": "1.1.1.1, 198.51.100.7" } });

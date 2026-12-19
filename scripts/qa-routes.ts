@@ -10,6 +10,10 @@ import { POST as monitorPOST } from "../app/api/monitor/route";
 import { POST as sessionsPOST } from "../app/api/sessions/route";
 import { POST as researchPOST } from "../app/api/research/route";
 import { POST as conciergePOST } from "../app/api/concierge/route";
+import { POST as alertsSubscribePOST } from "../app/api/alerts/subscribe/route";
+import { POST as alertsRunPOST } from "../app/api/alerts/run/route";
+import { GET as alertsUnsubGET } from "../app/api/alerts/unsubscribe/route";
+import { GET as alertsConfirmGET } from "../app/api/alerts/confirm/route";
 
 let ipCounter = 10;
 function jsonRequest(url: string, body: unknown, headers: Record<string,string> = {}) {
@@ -43,6 +47,23 @@ function seededCsv(count: number) {
 }
 
 async function run() {
+  // Email alerts without a database: refused plainly, nothing pretends to be sent.
+  if (!process.env.DATABASE_URL) {
+    const sub = await alertsSubscribePOST(jsonRequest("https://qa.local/api/alerts/subscribe", { email: "a@example.com" }));
+    assert.equal(sub.status, 503, "subscribe needs a database");
+    const health = await jsonBody<{ capabilities: { alertDelivery: string } }>(await healthGET());
+    assert.equal(health.capabilities.alertDelivery, "unavailable");
+    assert.equal((await alertsConfirmGET(new Request("https://qa.local/api/alerts/confirm?token=x"))).status, 400);
+    assert.equal((await alertsUnsubGET(new Request("https://qa.local/api/alerts/unsubscribe?s=1&sig=x"))).status, 400);
+  }
+  const prevSecret = process.env.ALERTS_CRON_SECRET;
+  delete process.env.ALERTS_CRON_SECRET;
+  assert.equal((await alertsRunPOST(jsonRequest("https://qa.local/api/alerts/run", {}))).status, 503, "the job is off without a secret");
+  process.env.ALERTS_CRON_SECRET = "qa-secret";
+  assert.equal((await alertsRunPOST(jsonRequest("https://qa.local/api/alerts/run", {}, { authorization: "Bearer wrong" }))).status, 401, "a wrong secret is refused");
+  if (prevSecret === undefined) delete process.env.ALERTS_CRON_SECRET;
+  else process.env.ALERTS_CRON_SECRET = prevSecret;
+
   const scoreAnswer = await conciergePOST(jsonRequest("https://qa.local/api/concierge", { question: "Does checking diligence boxes change the score?" }));
   assert.equal(scoreAnswer.status, 200);
   assert.match((await jsonBody<{answer:string}>(scoreAnswer)).answer, /does not read checklist marks/i);

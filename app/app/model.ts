@@ -65,7 +65,7 @@ export const REHAB_LABELS: Record<RehabKey,string> = {
 export type RuntimeCapabilities = {
   database: "configured" | "not-configured";
   countyWatchRegistration: "persistent" | "disabled";
-  alertDelivery: string;
+  alertDelivery: "unavailable" | "dry-run" | "email";
   aiConcierge: string;
   aiEngineer: string;
   aiModel: string;

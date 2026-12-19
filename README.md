@@ -44,7 +44,7 @@ FirstLook automates: rank → walk-away max bid → county rules → diligence c
 - Per-parcel evidence for the max bid: apply a comp ARV and an itemized rehab from the workspaces; every max bid is marked **provisional** until both come from your evidence and the county's redemption terms are loaded
 - Redemption-aware max bid: it assumes the owner does not redeem, so it carries the county's redemption period and time to clear title (Georgia statewide with a Clayton pack, FL and TX patterns); the first-year redemption premium is shown as the other outcome. These figures are planning assumptions from the cited statutes and must be verified
 - **Holdings**: after the sale, add won lots from Auction Day (or by hand) and follow each parcel to a redemption payoff or a clear title: redemption end date, what a redemption pays today, planned clear-title date, the next step (barment notice, quiet title) with overdue and due-soon warnings, notes, realized gain and CSV export. Kept in the browser
-- **Notifications**: a bell in the top bar lists what is due, worked out in the browser from data already there: overdue and due-soon Holdings deadlines, the loaded sale's countdown (from 45 days out), a missing auction budget inside two weeks, parcels marked skip, look-first parcels to verify and provisional max bids. Each item opens the right screen (and filter); read state is remembered. Optional browser alerts for urgent and due-soon items work while the app is open in a tab. Email or background alerts are not sent: those need a mail provider and a scheduled server job
+- **Notifications**: a bell in the top bar lists what is due, worked out in the browser from data already there: overdue and due-soon Holdings deadlines, the loaded sale's countdown (from 45 days out), a missing auction budget inside two weeks, parcels marked skip, look-first parcels to verify and provisional max bids. Each item opens the right screen (and filter); read state is remembered. Optional browser alerts for urgent and due-soon items work while the app is open in a tab. With a database and a mail provider, the same urgent and due-soon items can also be emailed once a day (see Email alerts below)
 - Lists from any county: assessor links and geocoding no longer fall back to Clayton; counties without a known assessor site get a parcel search link
 
 ## Run
@@ -56,7 +56,25 @@ npm run dev
 
 ## Production configuration
 
-Set `DATABASE_URL` to a PostgreSQL database (Render Postgres or compatible). The app creates its minimal watch/session tables on first use. County-watch registration is persisted only when the database is configured. Actual outbound alerts intentionally remain disabled until a county ingestion worker and delivery provider are configured; the UI/API must not imply an alert was sent when no worker exists.
+Set `DATABASE_URL` to a PostgreSQL database (Render Postgres or compatible). The app creates its minimal watch/session tables on first use. County-watch registration is persisted only when the database is configured. Emails about new county lists are not sent: that needs a county ingestion worker.
+
+### Email alerts
+
+Deadline emails (the bell's urgent and due-soon items) work like this:
+
+1. In the bell, the user enters an email. The browser gets a sync token; a confirmation link goes to the address. Nothing else is emailed until that link is opened.
+2. While set up, the browser sends the server what the notifications need: Holdings, and per list row only the sale date, look-first flag, max-bid status and risk verdict. No owner names or notes from the list.
+3. Once a day, `POST /api/alerts/run` (called by `.github/workflows/alerts.yml`) emails each confirmed user one digest of urgent and due-soon items not emailed before, at most once every 20 hours. Every email has an unsubscribe link and one-click `List-Unsubscribe` headers. "Stop and delete" in the bell removes the subscription and its data. Unconfirmed sign-ups are deleted after 7 days.
+
+| Variable | Needed for | Notes |
+|---|---|---|
+| `DATABASE_URL` | any of it | Without it the email form is hidden. |
+| `ALERTS_CRON_SECRET` | the daily job | Long random string. Also set it as a GitHub repository secret, with `ALERTS_URL` (the site's address). Signs unsubscribe links unless `ALERTS_SIGNING_SECRET` is set. |
+| `APP_URL` | real sending | The site's public address, used in email links. |
+| `RESEND_API_KEY`, `ALERTS_FROM` | real sending | Resend key and a sender on a domain verified in Resend, e.g. `FirstLook <alerts@yourdomain.com>`. |
+
+With a database but no Resend key, alerts run in **test mode**: sign-ups and the daily job work, and emails are logged (address masked) instead of sent. The bell says so.
+
 
 `TRUSTED_PROXY_HOPS` (default `1`) tells the rate limiter how many proxies sit in front of the app; it reads the client address that many entries from the end of `X-Forwarded-For`, which a client cannot forge. Raise it only if you add another proxy (for example a CDN) in front of Render.
 

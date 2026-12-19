@@ -25,10 +25,16 @@ import {
   saveReadIds,
   setBrowserAlerts,
 } from "@/lib/client/notificationsStore";
+import { snapshotList } from "@/lib/alerts/snapshot";
+import { loadEmailAlerts, saveEmailAlerts, type EmailAlertState } from "@/lib/client/alertsStore";
 import styles from "./NotificationBell.module.css";
+
+type EmailDelivery = "unavailable" | "dry-run" | "email";
 
 type Props = {
   properties: ScoredProperty[] | null;
+  /** From /api/health; the email form shows only when the server can store subscriptions. */
+  emailDelivery?: EmailDelivery;
   onOpen: (target: NotificationTarget, filter?: AppNotification["filter"]) => void;
 };
 
@@ -47,7 +53,7 @@ const SEVERITY_LABEL: Record<AppNotification["severity"], string> = { urgent: "U
 const REFRESH_MS = 5 * 60_000;
 
 /** Bell in the top bar: deadlines and reminders worked out from data already in this browser. */
-export function NotificationBell({ properties, onOpen }: Props) {
+export function NotificationBell({ properties, onOpen, emailDelivery = "unavailable" }: Props) {
   const [open, setOpen] = useState(false);
   const [holdings, setHoldings] = useState<Holding[]>([]);
   const [budget, setBudget] = useState<number | null>(null);
@@ -56,6 +62,10 @@ export function NotificationBell({ properties, onOpen }: Props) {
   const [alertsOn, setAlertsOn] = useState(false);
   const [alertsSupported, setAlertsSupported] = useState(false);
   const [alertMsg, setAlertMsg] = useState<string | null>(null);
+  const [emailState, setEmailState] = useState<EmailAlertState | null>(null);
+  const [emailInput, setEmailInput] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailMsg, setEmailMsg] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -65,6 +75,7 @@ export function NotificationBell({ properties, onOpen }: Props) {
     setReadIds(loadReadIds());
     setAlertsSupported(browserAlertsSupported());
     setAlertsOn(browserAlertsEnabled());
+    setEmailState(loadEmailAlerts());
     const onHoldings = () => setHoldings(loadHoldings());
     const onStorage = (e: StorageEvent) => {
       if (e.key === null || e.key.startsWith("firstlook-holdings")) onHoldings();
@@ -91,6 +102,89 @@ export function NotificationBell({ properties, onOpen }: Props) {
     [holdings, properties, budget, now],
   );
   const unread = unreadCount(items, readIds);
+
+  const updateEmailState = useCallback((next: EmailAlertState | null) => {
+    setEmailState(next);
+    saveEmailAlerts(next);
+  }, []);
+
+  const syncSnapshot = useCallback(
+    async (state: EmailAlertState) => {
+      try {
+        const res = await fetch("/api/alerts/sync", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ token: state.token, snapshot: { holdings, list: snapshotList(properties), auctionBudget: budget } }),
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as { status?: string };
+        if (json.status === "unknown") updateEmailState(null);
+        else if (json.status === "pending" || json.status === "active" || json.status === "unsubscribed") {
+          if (json.status !== state.status) updateEmailState({ ...state, status: json.status });
+        }
+      } catch {
+        /* offline: the next change syncs again */
+      }
+    },
+    [holdings, properties, budget, updateEmailState],
+  );
+
+  // Keep the server's copy current while email alerts are set up, a moment after each change.
+  const emailToken = emailState?.token;
+  const emailStatus = emailState?.status;
+  useEffect(() => {
+    if (!emailToken || emailStatus === "unsubscribed" || emailDelivery === "unavailable") return;
+    const t = window.setTimeout(() => {
+      const state = loadEmailAlerts();
+      if (state) void syncSnapshot(state);
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [emailToken, emailStatus, emailDelivery, syncSnapshot]);
+
+  async function subscribe(e: React.FormEvent) {
+    e.preventDefault();
+    setEmailMsg(null);
+    setEmailBusy(true);
+    try {
+      const res = await fetch("/api/alerts/subscribe", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: emailInput }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
+      if (!res.ok || !json.token) {
+        setEmailMsg(json.error ?? "Could not set up email alerts. Try again later.");
+        return;
+      }
+      const next: EmailAlertState = { token: json.token, email: emailInput.trim().toLowerCase(), status: "pending" };
+      updateEmailState(next);
+      setEmailInput("");
+      void syncSnapshot(next);
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
+  async function removeEmailAlerts() {
+    if (!emailState) return;
+    setEmailBusy(true);
+    setEmailMsg(null);
+    try {
+      const res = await fetch("/api/alerts/sync", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: emailState.token }),
+      });
+      if (!res.ok) {
+        setEmailMsg("Could not remove email alerts. Try again later.");
+        return;
+      }
+      updateEmailState(null);
+      setEmailMsg("Email alerts removed, with the data saved for them.");
+    } finally {
+      setEmailBusy(false);
+    }
+  }
 
   // Browser alerts: only while the app is open, only for urgent/soon items, once each.
   useEffect(() => {
@@ -233,13 +327,54 @@ export function NotificationBell({ properties, onOpen }: Props) {
               Nothing due. Deadlines from Holdings, the sale date of a loaded list and budget reminders show up here.
             </p>
           )}
+          {emailDelivery !== "unavailable" ? (
+            <div className={styles.email}>
+              {emailState && emailState.status !== "unsubscribed" ? (
+                <>
+                  <div className={styles.emailHead}>
+                    <strong>{emailState.status === "active" ? "Email alerts on" : "Check your inbox"}</strong>
+                    <button type="button" className={styles.link} onClick={() => void removeEmailAlerts()} disabled={emailBusy}>
+                      Stop and delete
+                    </button>
+                  </div>
+                  <span>
+                    {emailState.status === "active"
+                      ? `Urgent and due-soon items go to ${emailState.email}, at most once a day.`
+                      : `Open the link sent to ${emailState.email} to turn alerts on.`}
+                  </span>
+                </>
+              ) : (
+                <form className={styles.emailForm} onSubmit={(e) => void subscribe(e)}>
+                  <label htmlFor="alert-email">
+                    {emailState?.status === "unsubscribed" ? "Emails are off. Set them up again:" : "Get these by email, at most once a day"}
+                  </label>
+                  <div>
+                    <input
+                      id="alert-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      value={emailInput}
+                      onChange={(e) => setEmailInput(e.target.value)}
+                    />
+                    <button type="submit" disabled={emailBusy || !emailInput.trim()}>
+                      Email me
+                    </button>
+                  </div>
+                </form>
+              )}
+              {emailDelivery === "dry-run" ? <span className={styles.dry}>Test mode: no mail provider is set, so emails are logged, not sent.</span> : null}
+              {emailMsg ? <span role="status">{emailMsg}</span> : null}
+            </div>
+          ) : null}
           <div className={styles.foot}>
             {alertsSupported ? (
               <button type="button" className={styles.link} onClick={() => void toggleAlerts()}>
                 {alertsOn ? "Turn off browser alerts" : "Turn on browser alerts"}
               </button>
             ) : null}
-            <span>Worked out in this browser. No email is sent.</span>
+            <span>{emailDelivery === "unavailable" ? "Worked out in this browser. No email is sent." : "Worked out in this browser. Emails only go out after you confirm."}</span>
             {alertMsg ? <span role="status">{alertMsg}</span> : null}
           </div>
         </div>

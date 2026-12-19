@@ -15,6 +15,7 @@ export function TopBar() {
     loading,
     loadDemo,
     osModule,
+    runtimeCapabilities,
     filtered,
     exportCsv,
     setOsModule,
@@ -100,7 +101,7 @@ export function TopBar() {
             </a>
           </div>
         </details>
-        <NotificationBell properties={data?.properties ?? null} onOpen={openFromNotification} />
+        <NotificationBell properties={data?.properties ?? null} onOpen={openFromNotification} emailDelivery={runtimeCapabilities?.alertDelivery ?? "unavailable"} />
       </div>
     </header>
   );

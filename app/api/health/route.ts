@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { databaseConfigured } from "@/lib/db";
+import { alertDelivery } from "@/lib/alerts/config";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,7 @@ export async function GET() {
   const capabilities = {
     database: databaseConfigured() ? "configured" : "not-configured",
     countyWatchRegistration: databaseConfigured() ? "persistent" : "disabled",
-    alertDelivery: "worker-not-configured",
+    alertDelivery: alertDelivery(),
     aiConcierge: process.env.OPENAI_API_KEY ? "configured" : "missing-key",
     aiEngineer: process.env.FIRSTLOOK_ADMIN_KEY ? "configured" : "missing-admin-key",
     aiModel: process.env.OPENAI_CONCIERGE_MODEL || "gpt-4.1-mini",
