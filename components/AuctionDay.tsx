@@ -16,7 +16,11 @@ import {
   type AuctionSession,
   type LotStatus,
   type ScoredProperty,
+  mergeHoldings,
+  newHolding,
+  type Holding,
 } from "@/lib/engine";
+import { loadHoldings, saveHoldings } from "@/lib/client/holdingsStore";
 import { money } from "@/lib/format";
 import styles from "./AuctionDay.module.css";
 
@@ -59,6 +63,7 @@ export function AuctionDay({
   const saleKey = useMemo(() => saleKeyFor(properties), [properties]);
   const [session, setSession] = useState<AuctionSession>(() => loadSession(saleKey));
   const [showAll, setShowAll] = useState(false);
+  const [holdingsNote, setHoldingsNote] = useState<string | null>(null);
 
   // A different list (another county or sale date) has its own saved session.
   useEffect(() => {
@@ -111,6 +116,41 @@ export function AuctionDay({
     URL.revokeObjectURL(url);
   }
 
+  function addWinsToHoldings() {
+    const wins = ordered.filter((p) => lotFor(session, p.parcel_id).status === "won");
+    if (!wins.length) {
+      setHoldingsNote("No lots are marked won yet.");
+      return;
+    }
+    const made: Holding[] = [];
+    const undated: string[] = [];
+    for (const p of wins) {
+      try {
+        made.push(
+          newHolding({
+            parcel_id: p.parcel_id,
+            address: p.cleanAddress,
+            county: p.county,
+            state: p.state,
+            saleDate: p.sale_date,
+            purchasePrice: lotFor(session, p.parcel_id).finalPrice ?? p.cry_out_bid,
+          }),
+        );
+      } catch {
+        undated.push(p.cleanAddress);
+      }
+    }
+    const merged = mergeHoldings(loadHoldings(), made);
+    if (merged.added && !saveHoldings(merged.list)) {
+      setHoldingsNote("The browser would not save holdings (storage full or blocked).");
+      return;
+    }
+    const parts = [`${merged.added} added to Holdings`];
+    if (merged.skipped) parts.push(`${merged.skipped} already there`);
+    if (undated.length) parts.push(`${undated.length} without a readable sale date (add them in Holdings): ${undated.join(", ")}`);
+    setHoldingsNote(parts.join(" · ") + ".");
+  }
+
   function startOver() {
     if (window.confirm("Clear every bid and outcome recorded for this sale?")) {
       setSession((s) => ({ ...newAuctionSession(saleKey), budget: s.budget, increment: s.increment }));
@@ -140,10 +180,12 @@ export function AuctionDay({
           </p>
         </div>
         <div className={styles.heroActions}>
+          <button className="btn btn-primary" onClick={addWinsToHoldings} disabled={!summary.won}>Add wins to Holdings</button>
           <button className="btn btn-ghost" onClick={exportResults}>Export results</button>
           <button className="btn btn-ghost" onClick={startOver}>Start over</button>
         </div>
       </div>
+      {holdingsNote ? <p className={styles.note} role="status">{holdingsNote}</p> : null}
 
       <div className={styles.summary}>
         <label className={styles.stat}>

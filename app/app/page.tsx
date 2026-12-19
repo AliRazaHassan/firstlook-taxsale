@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BidGauge, FunnelChart, ScoreBars, SparkBars, WorkflowDiagram } from "@/components/Charts";
 import { AuctionDay } from "@/components/AuctionDay";
+import { Holdings } from "@/components/Holdings";
 import { ListImport } from "@/components/ListImport";
 import { RiskPanel, RiskPill } from "@/components/RiskPanel";
 import {
@@ -49,7 +50,7 @@ type ResearchResponse = {
 type FilterMode = "all" | "look" | "flagged" | "clean" | "headroom" | "overbid" | "riskSkip" | "riskVerify";
 type SortMode = "rank" | "score" | "maxBid" | "cryOut" | "spread";
 type SideTab = "research" | "buybox" | "bid" | "watch";
-type OsModule = "taxsale" | "auction" | "property360" | "analyzer" | "comps" | "rehab" | "financing" | "diligence" | "pipeline" | "portfolio";
+type OsModule = "taxsale" | "auction" | "holdings" | "property360" | "analyzer" | "comps" | "rehab" | "financing" | "diligence" | "pipeline" | "portfolio";
 type DealStrategy = "flip" | "rental" | "brrrr";
 type ConciergeMessage = { role: "user" | "assistant"; text: string };
 type AiContextMenu = { x: number; y: number; label: string; value: string } | null;
@@ -769,6 +770,7 @@ export default function AppPage() {
   const copilotQuickPrompts = useMemo(() => {
     const promptsByModule: Record<OsModule, string[]> = {
       taxsale: ["Why this score?", "Explain max bid", "Which deals fail my Buy Box?", "What should I verify next?"],
+      holdings: ["What should I do first on my holdings?", "Explain the redemption premium", "When can I start quiet title?", "Which holding ties up the most capital?"],
       auction: ["Explain this walk-away price", "Why is this max bid provisional?", "What should make me skip this lot?", "How much budget should I hold back?"],
       property360: ["Give me the deal brief", "What evidence is weakest?", "What could kill this deal?", "What should I verify next?"],
       analyzer: ["Audit this scenario", "Explain the MAO", "Which assumption moves profit most?", "Find calculation risks"],
@@ -1055,7 +1057,7 @@ export default function AppPage() {
 
       <nav className={styles.osNav} aria-label="Real Estate OS modules">
         {([
-          ["taxsale","Tax Sale"],["auction","Auction Day"],["property360","Property 360"],["analyzer","Deal Analyzer"],["comps","Comps & ARV"],["rehab","Rehab"],["financing","Financing"],["diligence","Due Diligence"],["pipeline","Pipeline"],["portfolio","Portfolio"],
+          ["taxsale","Tax Sale"],["auction","Auction Day"],["holdings","Holdings"],["property360","Property 360"],["analyzer","Deal Analyzer"],["comps","Comps & ARV"],["rehab","Rehab"],["financing","Financing"],["diligence","Due Diligence"],["pipeline","Pipeline"],["portfolio","Portfolio"],
         ] as const).map(([key,label]) => (
           <button key={key} className={osModule === key ? styles.osNavActive : ""} onClick={() => setOsModule(key)}>{label}</button>
         ))}
@@ -1082,7 +1084,9 @@ export default function AppPage() {
         />
       ) : null}
 
-      {osModule !== "taxsale" && osModule !== "auction" ? (
+      {osModule === "holdings" ? <Holdings /> : null}
+
+      {osModule !== "taxsale" && osModule !== "auction" && osModule !== "holdings" ? (
         <section className={styles.osWorkspace}>
           <div className={styles.osHero}>
             <div><span className="pill pill-mint">FirstLook Real Estate OS</span><h1>{osModule === "property360" ? "Property 360" : osModule === "analyzer" ? "Deal Analyzer" : ({ comps:"Comps & ARV", rehab:"Rehab Estimator", financing:"Financing Lab", diligence:"Due Diligence", pipeline:"Deal Pipeline", portfolio:"Portfolio" } as Record<string,string>)[osModule]}</h1>
@@ -1709,7 +1713,7 @@ export default function AppPage() {
                     <span className="chart-live">
                       <i />
                     </span>{" "}
-                    Scoring Clayton parcels…
+                    Scoring parcels…
                   </p>
                   <WorkflowDiagram />
                 </>

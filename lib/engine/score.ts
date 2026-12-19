@@ -1,6 +1,9 @@
 import { cleanStreetAddress } from "./ingest";
 import type { BuyBox, InputProperty, ScoredProperty } from "./types";
 
+/** Owner names that point to a company or investor rather than an occupant. */
+export const ENTITY_OWNER = /\bLLC\b|\bINC\b|\bINSTITUTE\b|\bASSETS\b|\bINVESTMENTS\b|\bHOMES\b|\bENTERPRISES\b/i;
+
 function clamp(n: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, n));
 }
@@ -47,7 +50,7 @@ export function collectRedFlags(
   } else if (delinquencyYears >= buyBox.redFlags.longDelinquencyYears) {
     flags.push(`Long delinquency (${delinquencyYears} years)`);
   }
-  if (/\bLLC\b|\bINC\b|\bINSTITUTE\b|\bASSETS\b|\bINVESTMENTS\b|\bHOMES\b|\bENTERPRISES\b/i.test(property.owner)) {
+  if (ENTITY_OWNER.test(property.owner)) {
     flags.push("Entity / investor owner — competition or packaging risk");
   }
   if (propertyType === "related_parcel") {
@@ -126,7 +129,7 @@ export function scoreProperty(args: {
 
   if (
     buyBox.avoidLlcInvestorOwned &&
-    /\bLLC\b|\bINC\b|\bINSTITUTE\b|\bASSETS\b|\bINVESTMENTS\b|\bHOMES\b|\bENTERPRISES\b/i.test(
+    ENTITY_OWNER.test(
       property.owner,
     )
   ) {

@@ -63,6 +63,26 @@ export const COUNTY_RULES: CountyRules[] = [
     },
   },
   {
+    id: "ga-generic", state: "GA", county: "Statewide pattern", saleType: "tax_deed",
+    label: "Georgia pattern (tax deed + statutory redemption)",
+    redemptionSummary:
+      "Georgia tax sales are deed sales with a statutory right of redemption for the former owner. Redemption and barment follow state law, but sale procedure, deposits and payment are set by each county's tax commissioner or sheriff.",
+    paymentWindow: "Varies by county: many require certified funds the same day. Read the county's sale notice.",
+    commonSurvivingLiens: ["IRS federal tax liens (may survive)", "Municipal utility / code liens (check city)", "HOA / condo assessments (often survive)", "Demolition or special assessment liens"],
+    diligenceExtras: ["Match parcel ID to the county assessor's legal description", "Check bankruptcy PACER for owner name", "Drive-by or street-view for occupancy / condition", "Confirm sale not paid/withdrawn day-of"],
+    overbidWarning: "Auction adrenaline causes overbids. Lock max bid before the sale and walk when you hit it.",
+    sourcesNote: "State pattern only. Confirm on the county tax commissioner / sheriff tax-sale page before bidding.",
+    redemption: {
+      postSaleRedemption: true,
+      periodMonths: 12,
+      premiumFirstYearPct: 0.2,
+      premiumAdditionalYearPct: 0.1,
+      clearTitleMonths: 6,
+      clearTitleCost: 3500,
+      basis: "O.C.G.A. § 48-4-40 to § 48-4-42 (redemption and premium: 20% of the amount paid for the first year or part of one, 10% for each year after); § 48-4-45 to § 48-4-46 (barment notice after 12 months). These are state law, so they apply in every Georgia county; clear-title months and cost are planning assumptions.",
+    },
+  },
+  {
     id: "fl-generic", state: "FL", county: "Statewide pattern", saleType: "hybrid",
     label: "Florida pattern (certificate → tax deed)",
     redemptionSummary: "Florida commonly uses tax certificates first; tax deeds follow later. Certificate holders and statutory redemption windows matter — confirm county clerk rules.",
@@ -102,9 +122,12 @@ export const COUNTY_RULES: CountyRules[] = [
   },
 ];
 
+const STATE_NAMES: Record<string, string> = { GEORGIA: "GA", FLORIDA: "FL", TEXAS: "TX" };
+
 export function resolveCountyRules(state?: string, county?: string): CountyRules {
-  const s = (state ?? "").trim().toUpperCase();
-  const c = (county ?? "").trim().toLowerCase();
+  const rawState = (state ?? "").trim().toUpperCase();
+  const s = STATE_NAMES[rawState] ?? rawState;
+  const c = (county ?? "").trim().toLowerCase().replace(/\s+county$/, "");
   const exact = COUNTY_RULES.find((r) => r.state === s && r.county.toLowerCase() === c);
   if (exact) return exact;
 

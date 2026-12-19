@@ -42,7 +42,9 @@ FirstLook automates: rank → walk-away max bid → county rules → diligence c
 - Fail-safe jurisdiction rules: unknown counties never inherit another state's rule pack
 - Evidence-aware valuation confidence (ACS tract data is not treated as property comps)
 - Per-parcel evidence for the max bid: apply a comp ARV and an itemized rehab from the workspaces; every max bid is marked **provisional** until both come from your evidence and the county's redemption terms are loaded
-- Redemption-aware max bid: it assumes the owner does not redeem, so it carries the county's redemption period and time to clear title (GA Clayton, FL and TX patterns); the first-year redemption premium is shown as the other outcome. These figures are planning assumptions from the cited statutes and must be verified
+- Redemption-aware max bid: it assumes the owner does not redeem, so it carries the county's redemption period and time to clear title (Georgia statewide with a Clayton pack, FL and TX patterns); the first-year redemption premium is shown as the other outcome. These figures are planning assumptions from the cited statutes and must be verified
+- **Holdings**: after the sale, add won lots from Auction Day (or by hand) and follow each parcel to a redemption payoff or a clear title: redemption end date, what a redemption pays today, planned clear-title date, the next step (barment notice, quiet title) with overdue and due-soon warnings, notes, realized gain and CSV export. Kept in the browser
+- Lists from any county: assessor links and geocoding no longer fall back to Clayton; counties without a known assessor site get a parcel search link
 
 ## Run
 
@@ -54,6 +56,14 @@ npm run dev
 ## Production configuration
 
 Set `DATABASE_URL` to a PostgreSQL database (Render Postgres or compatible). The app creates its minimal watch/session tables on first use. County-watch registration is persisted only when the database is configured. Actual outbound alerts intentionally remain disabled until a county ingestion worker and delivery provider are configured; the UI/API must not imply an alert was sent when no worker exists.
+
+`TRUSTED_PROXY_HOPS` (default `1`) tells the rate limiter how many proxies sit in front of the app; it reads the client address that many entries from the end of `X-Forwarded-For`, which a client cannot forge. Raise it only if you add another proxy (for example a CDN) in front of Render.
+
+**Auction day on the free plan:** Render's free plan sleeps after inactivity and the first request can take close to a minute. Open the app and load your list before the sale starts; Auction Day and Holdings run in the browser once the page has loaded.
+
+## CI
+
+`.github/workflows/ci.yml` runs the typecheck and `npm run build` (which runs both QA suites and `npm audit --audit-level=high`) on every pull request and on pushes to `master`.
 
 ## Safety / diligence
 
