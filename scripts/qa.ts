@@ -16,6 +16,7 @@ import {
   toCanonicalCsv,
 } from "../lib/engine/importList";
 import { parseTaxSaleCsv } from "../lib/engine/ingest";
+import { attachRiskFlags, parcelRiskFlags, summarizeRisk, uncheckedRisks } from "../lib/engine/riskFlags";
 import {
   AuctionSessionSchema,
   auctionResultsCsv,
@@ -516,6 +517,78 @@ function run() {
   assert.throws(() => readTable("   \n  "), /empty/);
 
   assert.equal(parseTaxSaleCsv("parcel_id,address,assessed_fmv,cry_out_bid,county,state\nP1,1 A ST,\"$100,000\",\"$5,000.50\",Clayton,GA\n")[0].cry_out_bid, 5000.5, "the server CSV parser accepts dollar amounts");
+
+  // Parcel risk flags
+  const ids = (row: ScoredProperty, n = 1) => parcelRiskFlags(row, n).map((f) => f.id);
+  const verdict = (row: ScoredProperty, n = 1) => summarizeRisk(parcelRiskFlags(row, n)).verdict;
+  assert.equal(verdict(synthetic({})), "no-flags", "an ordinary house with equity raises no risk flags");
+  assert.deepEqual(ids(synthetic({ address: "COMMON AREA PINE RIDGE S/D", property_type_hint: "vacant", propertyType: "vacant_land", assessed_fmv: 800 })).slice(0, 2), ["unusable-land", "sliver"]);
+  assert.equal(verdict(synthetic({ address: "DRAINAGE EASEMENT LOT 14" })), "skip");
+  assert.equal(verdict(synthetic({ address: "45 CEMETERY RD" })), "no-flags", "a street named Cemetery Rd is not a cemetery");
+  assert.equal(verdict(synthetic({ address: "12 CONSERVATION DR" })), "no-flags", "street names are not land descriptions");
+  assert(ids(synthetic({ address: "STRIP ALONG HWY 138", propertyType: "vacant_land", assessed_fmv: 2500, cleanAddress: "STRIP ALONG HWY 138" })).includes("sliver"));
+  assert.equal(verdict(synthetic({ address: "STRIP ALONG HWY 138", propertyType: "vacant_land", assessed_fmv: 2500 })), "skip");
+  assert(!ids(synthetic({ address: "500 STRIP CENTER BLVD", propertyType: "commercial_or_mixed" })).includes("sliver"), "a strip mall is not a sliver lot");
+  assert(!ids(synthetic({ address: "100 MAIN ST PT OF LOT 5" })).includes("sliver"), "PT OF on a normally valued parcel is an ordinary legal description");
+  assert(ids(synthetic({ address: "PT OF LOT 5 BLK C", assessed_fmv: 9000, cry_out_bid: 900 })).includes("sliver"));
+  assert(ids(synthetic({ address: "OFF FLINT RIVER RD", propertyType: "vacant_land", property_type_hint: "vacant", assessed_fmv: 12000, cry_out_bid: 900 })).includes("landlocked"), "vacant land without a street number may have no frontage");
+  assert.equal(verdict(synthetic({ address: "100 MAIN ST 1/2 INT" })), "skip", "a fractional interest is not the whole property");
+  assert.equal(verdict(synthetic({ address: "100 MAIN ST UNDIVIDED INTEREST" })), "skip");
+  assert(!ids(synthetic({ address: "100 MINERAL SPRINGS RD" })).includes("partial-interest"), "Mineral Springs Rd is a street, not mineral rights");
+  assert(ids(synthetic({ address: "22 PINE ST MOBILE HOME" })).includes("mobile-home"));
+  assert(ids(synthetic({ address: "300 PEACHTREE ST UNIT 4B" })).includes("condo-unit"));
+
+  assert.equal(verdict(synthetic({ owner: "CITY OF JONESBORO" })), "skip");
+  assert.equal(verdict(synthetic({ owner: "CLAYTON COUNTY HOUSING AUTHORITY" })), "skip");
+  assert.equal(verdict(synthetic({ owner: "PINE RIDGE HOMEOWNERS ASSOCIATION INC" })), "skip");
+  assert.equal(verdict(synthetic({ owner: "NORFOLK SOUTHERN RAILWAY" })), "skip");
+  assert.equal(verdict(synthetic({ owner: "SMITH ELECTRIC LLC" })), "no-flags", "an electrician's LLC is not a utility");
+  assert.equal(verdict(synthetic({ owner: "USA HOMES LLC" })), "no-flags");
+  assert.equal(verdict(synthetic({ owner: "ACME TRANSPORTATION INC" })), "no-flags");
+  assert.equal(verdict(synthetic({ owner: "GRACE BAPTIST CHURCH" })), "verify");
+  assert(ids(synthetic({ owner: "ESTATE OF JOHN DOE" })).includes("estate-owner"));
+  assert(ids(synthetic({ owner: "DOE JOHN HEIRS" })).includes("estate-owner"));
+  assert(!ids(synthetic({ owner: "PEACH REAL ESTATE HOLDINGS LLC" })).includes("estate-owner"), "a real-estate company is not an estate");
+  assert(!ids(synthetic({ owner: "DOE JOHN TRUSTEE" })).includes("lender-owner"), "a family trustee is not a lender");
+  assert(ids(synthetic({ owner: "WELLS FARGO BANK NA" })).includes("lender-owner"));
+
+  assert.equal(verdict(synthetic({ cry_out_bid: 210000 })), "skip", "an opening bid above value leaves no equity");
+  assert(ids(synthetic({ assessed_fmv: 0 })).includes("no-value"));
+  assert(ids(synthetic({ assessed_fmv: 40000, cry_out_bid: 2000 })).includes("far-below-area"));
+  assert(ids(synthetic({ assessed_fmv: 900000, cry_out_bid: 20000 })).includes("far-above-area"));
+  assert.equal(verdict(synthetic({ geocodeStatus: "unmatched" })), "verify");
+  assert.equal(verdict(synthetic({ state: "Georgia" })), "no-flags", "a full state name matches the geocoder's abbreviation");
+  assert(ids(synthetic({ matchedState: "AL" })).includes("location-mismatch"));
+  assert(ids(synthetic({ tractMedianIncome: 24000 })).includes("thin-buyer-pool"));
+  assert(ids(synthetic({ delinquencyYears: 6, taxYearsList: ["2019", "2020", "2021", "2022", "2023", "2024"] })).includes("long-delinquent"));
+  assert(ids(synthetic({ delinquencyYears: 1, taxYearsList: ["2025"] })).includes("likely-redeem"));
+  const skipFirst = parcelRiskFlags(synthetic({ owner: "CITY OF MORROW", geocodeStatus: "unmatched", tractMedianIncome: 20000 }));
+  assert.deepEqual(skipFirst.map((f) => f.severity), ["skip", "verify", "note"], "flags are ordered skip, verify, note");
+
+  const bulk = attachRiskFlags([
+    synthetic({ parcel_id: "B1", owner: "Oak Dev LLC", propertyType: "vacant_land", property_type_hint: "vacant", address: "1 OAK CT", assessed_fmv: 30000, cry_out_bid: 1000 }),
+    synthetic({ parcel_id: "B2", owner: "OAK DEV, L.L.C.".replace(/\./g, ""), propertyType: "vacant_land", property_type_hint: "vacant", address: "3 OAK CT", assessed_fmv: 30000, cry_out_bid: 1000 }),
+    synthetic({ parcel_id: "B3", owner: "OAK DEV LLC", propertyType: "vacant_land", property_type_hint: "vacant", address: "5 OAK CT", assessed_fmv: 30000, cry_out_bid: 1000 }),
+    synthetic({ parcel_id: "B4", owner: "SOMEONE ELSE" }),
+  ]);
+  assert(bulk[0].riskFlags?.some((f) => f.id === "bulk-owner" && f.severity === "verify"), "one owner with 3+ vacant lots in a sale is flagged");
+  assert(!bulk[3].riskFlags?.some((f) => f.id === "bulk-owner"));
+  assert.equal(bulk[3].riskSummary?.verdict, "no-flags");
+  const unchecked = uncheckedRisks(synthetic({}));
+  assert.deepEqual(unchecked.map((u) => u.id), ["liens", "access", "condition", "flood", "environmental"], "what the flags cannot see is always listed");
+  assert(unchecked.every((u) => /^https:\/\//.test(u.url) || u.url === ""), "unchecked items link out");
+
+  const riskBox = normalizeBuyBox({});
+  const ranked = rescoreExisting([
+    synthetic({ parcel_id: "R-OK", score: 80 }),
+    synthetic({ parcel_id: "R-GOV", owner: "CITY OF RIVERDALE", score: 80 }),
+  ], riskBox);
+  const gov = ranked.find((p) => p.parcel_id === "R-GOV")!;
+  assert.equal(gov.riskSummary?.verdict, "skip", "rescoring attaches risk flags");
+  assert.equal(gov.lookAtFirst, false, "a parcel flagged skip is never Look first");
+  assert((gov.dealTruth?.titleLegal ?? 100) <= 20, "a skip flag caps the title/legal score");
+  assert(!propertiesToBidSheet(ranked).includes("R-GOV"), "the bid sheet leaves out parcels flagged skip");
+  assert(propertiesToCsv(ranked).includes("Government-owned"), "the full CSV lists the risk flags");
 
   const req = new Request("https://firstlook.local/test", { headers: { "x-forwarded-for": "203.0.113.9" } });
   assert.equal(checkRateLimit(req, "qa-rate", 2, 60000).ok, true, "first request should pass rate limit");

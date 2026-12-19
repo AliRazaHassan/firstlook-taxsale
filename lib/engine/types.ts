@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { RiskFlag, RiskSummary } from "./riskFlags";
 
 export const BuyBoxSchema = z.object({
   name: z.string(),
@@ -143,6 +144,9 @@ export type ScoredProperty = InputProperty &
     maxBidReasons?: string[];
     valuationBasis?: ValuationBasis;
     redemptionOutlook?: RedemptionOutlook;
+    /** Parcel risk flags read from the list, geocode and tract data (see riskFlags.ts). */
+    riskFlags?: RiskFlag[];
+    riskSummary?: RiskSummary;
     dealTruth?: {
       overall: number;
       opportunity: number;

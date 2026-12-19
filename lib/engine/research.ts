@@ -2,6 +2,7 @@ import { enrichWithAcs, geocodeProperty } from "./census";
 import { cleanStreetAddress } from "./ingest";
 import { buildResearchLinks } from "./links";
 import { attachMaxBids } from "./maxBid";
+import { attachRiskFlags } from "./riskFlags";
 import { attachDealTruthScores } from "./truthScore";
 import {
   assignRanks,
@@ -126,7 +127,7 @@ export async function researchProperties(
     }
   }
 
-  const withBids = attachMaxBids(researched);
+  const withBids = attachRiskFlags(attachMaxBids(researched));
   const ranked = assignRanks(withBids, buyBox);
   return attachDealTruthScores(ranked);
 }

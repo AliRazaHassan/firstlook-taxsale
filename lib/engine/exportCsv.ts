@@ -2,6 +2,11 @@ import { stringify } from "csv-stringify/sync";
 import type { ScoredProperty } from "./types";
 import { resolveCountyRules } from "./countyRules";
 import { overbidRisk, valuationConfidence } from "./diligence";
+import type { RiskFlag } from "./riskFlags";
+
+function riskText(flags: RiskFlag[] | undefined): string {
+  return (flags ?? []).map((f) => `${f.severity.toUpperCase()}: ${f.title}`).join(" | ");
+}
 
 function spreadsheetSafe(value: unknown): unknown {
   if (typeof value !== "string") return value;
@@ -14,10 +19,15 @@ function safeRow<T extends Record<string, unknown>>(row: T): T {
   ) as T;
 }
 
+/** Rows that belong on the auction-day bid sheet: look-first or high-scoring, minus parcels flagged "skip". */
+export function onBidSheet(p: ScoredProperty): boolean {
+  return (p.lookAtFirst || p.score >= 70) && p.riskSummary?.verdict !== "skip";
+}
+
 /** Auction-day bid sheet — only look-first / selected rows. */
 export function propertiesToBidSheet(properties: ScoredProperty[]): string {
   const rows = properties
-    .filter((p) => p.lookAtFirst || p.score >= 70)
+    .filter(onBidSheet)
     .map((p) => {
       const rules = resolveCountyRules(p.state, p.county);
       const risk = overbidRisk(p);
@@ -44,6 +54,8 @@ export function propertiesToBidSheet(properties: ScoredProperty[]): string {
         sale_type: rules.saleType,
         county_rules: rules.label,
         red_flags: p.redFlags.join(" | "),
+        risk_verdict: p.riskSummary?.verdict ?? "",
+        risk_flags: riskText(p.riskFlags),
         maps: p.googleMapsUrl,
         assessor: p.assessorUrl,
       });
@@ -73,6 +85,8 @@ export function propertiesToBidSheet(properties: ScoredProperty[]): string {
       "sale_type",
       "county_rules",
       "red_flags",
+      "risk_verdict",
+      "risk_flags",
       "maps",
       "assessor",
     ],
@@ -109,6 +123,8 @@ export function propertiesToCsv(properties: ScoredProperty[]): string {
     "regrid_url",
     "google_maps_url",
     "red_flags",
+    "risk_verdict",
+    "risk_flags",
     "notes",
   ] as const;
 
@@ -141,6 +157,8 @@ export function propertiesToCsv(properties: ScoredProperty[]): string {
     regrid_url: p.regridUrl,
     google_maps_url: p.googleMapsUrl,
     red_flags: p.redFlags.join(" | "),
+    risk_verdict: p.riskSummary?.verdict ?? "",
+    risk_flags: riskText(p.riskFlags),
     notes: p.notes,
   }));
 

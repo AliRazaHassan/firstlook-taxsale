@@ -8,7 +8,7 @@ export type { ParcelBid } from "./maxBid";
 export { calculateDealTruthScore, attachDealTruthScores } from "./truthScore";
 export type { DealTruthScore } from "./truthScore";
 export type { MaxBidDefaults } from "./maxBid";
-export { propertiesToCsv, propertiesToBidSheet, CSV_TEMPLATE } from "./exportCsv";
+export { propertiesToCsv, propertiesToBidSheet, onBidSheet, CSV_TEMPLATE } from "./exportCsv";
 export { rescoreExisting, impactStats } from "./rescore";
 export { COUNTY_RULES, resolveCountyRules } from "./countyRules";
 export type { CountyRules, RedemptionTerms } from "./countyRules";
@@ -63,3 +63,5 @@ export {
   toCanonicalCsv,
 } from "./importList";
 export type { ColumnMapping, ImportDefaults, ImportField, ImportResult, RawTable, RejectedRow, SavedMapping } from "./importList";
+export { attachRiskFlags, parcelRiskFlags, riskVerdictLabel, summarizeRisk, uncheckedRisks } from "./riskFlags";
+export type { RiskFlag, RiskSeverity, RiskSummary, RiskVerdict, UncheckedRisk } from "./riskFlags";

@@ -47,6 +47,14 @@ export function calculateDealTruthScore(property: ScoredProperty): DealTruthScor
     titleLegal -= 10;
     reasons.push("No redemption rules are loaded for this county.");
   }
+  const risk = property.riskSummary;
+  if (risk?.verdict === "skip") {
+    titleLegal = Math.min(titleLegal, 20);
+    reasons.push("A parcel risk flag says skip: the parcel is likely unusable or not buyable.");
+  } else if (risk && risk.verify > 0) {
+    titleLegal -= Math.min(20, risk.verify * 7);
+    reasons.push(`${risk.verify} parcel risk flag${risk.verify === 1 ? "" : "s"} to clear before bidding.`);
+  }
   titleLegal = clamp(titleLegal);
   reasons.push("Title, surviving liens, redemption and occupancy still require verification.");
 
