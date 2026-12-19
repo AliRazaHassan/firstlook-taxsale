@@ -12,9 +12,19 @@ import { ParcelDetail } from "./_components/ParcelDetail";
 import { Copilot } from "./_components/Copilot";
 import { AppProvider } from "./AppContext";
 import { useFirstLookApp } from "./useFirstLookApp";
+import { SyncGate } from "@/components/SyncGate";
 import styles from "./app.module.css";
 
+/** Signed-in users get their account's data merged in before the workspace reads browser storage. */
 export default function AppPage() {
+  return (
+    <SyncGate>
+      <AppWorkspace />
+    </SyncGate>
+  );
+}
+
+function AppWorkspace() {
   const app = useFirstLookApp();
   const {
     data,

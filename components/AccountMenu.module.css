@@ -1,0 +1,222 @@
+.wrap {
+  position: relative;
+}
+
+.avatar {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--accent, #047857);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+}
+
+.avatar[aria-expanded="true"] {
+  outline: 3px solid rgba(4, 120, 87, 0.2);
+}
+
+.flag {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #dc8a06;
+  border: 2px solid #fff;
+}
+
+.avatar[data-status="error"] .flag {
+  background: var(--danger);
+}
+
+.panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 50;
+  width: min(340px, calc(100vw - 1.5rem));
+  display: grid;
+  gap: 0.7rem;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-pop);
+  animation: pop 0.14s ease-out both;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.head {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.head span {
+  font-size: 0.75rem;
+  color: var(--fog);
+}
+
+.head strong {
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--accent, #047857);
+}
+
+.status[data-status="error"] {
+  color: var(--danger);
+}
+
+.status[data-status="offline"],
+.status[data-status="saving"] {
+  color: var(--fog);
+}
+
+.small {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.notice {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  background: #fff7e6;
+  border: 1px solid #f4d9a6;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+}
+
+.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  justify-self: start;
+}
+
+.link:hover:not(:disabled) {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.primary {
+  display: inline-block;
+  justify-self: start;
+  border: 0;
+  border-radius: 8px;
+  padding: 0.55rem 0.9rem;
+  background: var(--accent, #047857);
+  color: #fff;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.form {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.form label {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.form input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 16px;
+}
+
+.form input:focus {
+  outline: 2px solid rgba(4, 120, 87, 0.35);
+  border-color: var(--accent, #047857);
+}
+
+.danger {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.dangerBtn {
+  border: 0;
+  border-radius: 8px;
+  padding: 0.45rem 0.8rem;
+  background: var(--danger);
+  color: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dry,
+.legal {
+  font-size: 0.74rem;
+  color: var(--fog);
+  line-height: 1.4;
+}
+
+.legal a {
+  color: inherit;
+}
+
+.error {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--danger);
+}

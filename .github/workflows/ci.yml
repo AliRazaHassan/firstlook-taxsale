@@ -56,3 +56,7 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/firstlook
         run: npm run qa:alerts-db
+      - name: Accounts against Postgres
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/firstlook
+        run: npm run qa:accounts-db
