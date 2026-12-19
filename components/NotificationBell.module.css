@@ -53,7 +53,7 @@
   width: min(400px, calc(100vw - 1.5rem));
   max-height: min(560px, calc(100vh - 6rem));
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -229,5 +229,86 @@
     right: 0.5rem;
     top: 3.6rem;
     width: auto;
+  }
+}
+
+.email {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+.emailHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.emailHead strong {
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+
+.emailForm {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.emailForm label {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.emailForm div {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.emailForm input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.emailForm input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus);
+}
+
+.emailForm button {
+  height: 34px;
+  padding: 0 0.8rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.emailForm button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dry {
+  color: #a15c07;
+}
+
+@media (max-width: 640px) {
+  .emailForm input {
+    font-size: 16px;
   }
 }

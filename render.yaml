@@ -12,3 +12,12 @@ services:
         value: production
       - key: NODE_VERSION
         value: "22"
+      # Email alerts (optional). Without these the bell still works; emails are not sent.
+      - key: APP_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ALERTS_FROM
+        sync: false
+      - key: ALERTS_CRON_SECRET
+        sync: false

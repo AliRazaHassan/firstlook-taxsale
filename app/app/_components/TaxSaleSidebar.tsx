@@ -228,7 +228,7 @@ export function TaxSaleSidebar() {
           <div className={styles.trustNotice}>
             <strong>{runtimeCapabilities?.countyWatchRegistration === "persistent" ? "Registration storage ready" : runtimeCapabilities ? "Watch registration not active" : "Checking backend…"}</strong>
             <span>{runtimeCapabilities?.countyWatchRegistration === "persistent"
-              ? (runtimeCapabilities.alertDelivery === "worker-not-configured" ? "Registrations can be saved, but outbound alert delivery still needs a worker." : "Persistent county-watch registration is available.")
+              ? "Registrations are saved. Emails about new county lists are not sent yet; deadline emails are set up from the bell."
               : runtimeCapabilities ? "Database persistence is not connected, so FirstLook will not accept a watch that cannot be saved." : "Reading runtime capability state…"}</span>
           </div>
           <div className="field">

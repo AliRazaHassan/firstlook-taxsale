@@ -15,7 +15,11 @@ export function getDb(): Pool {
     global.__firstlookPool = new Pool({
       connectionString: process.env.DATABASE_URL,
       max: 5,
-      ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : undefined,
+      // Production uses TLS unless the URL opts out (sslmode=disable), e.g. a private network database.
+      ssl:
+        process.env.NODE_ENV === "production" && !/[?&]sslmode=disable\b/.test(process.env.DATABASE_URL)
+          ? { rejectUnauthorized: false }
+          : undefined,
     });
   }
   return global.__firstlookPool;

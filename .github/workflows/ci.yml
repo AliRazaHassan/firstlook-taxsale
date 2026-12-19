@@ -28,3 +28,31 @@ jobs:
       # prebuild runs the QA scripts (qa, qa:routes) and npm audit --audit-level=high
       - name: Build
         run: npm run build
+
+  alerts-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: firstlook
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Email alerts against Postgres
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/firstlook
+        run: npm run qa:alerts-db
