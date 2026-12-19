@@ -61,6 +61,15 @@ Set `DATABASE_URL` to a PostgreSQL database (Render Postgres or compatible). The
 
 **Auction day on the free plan:** Render's free plan sleeps after inactivity and the first request can take close to a minute. Open the app and load your list before the sale starts; Auction Day and Holdings run in the browser once the page has loaded.
 
+## Code layout
+
+- `lib/engine/`: pure scoring, max-bid, risk, import, auction and holdings logic, shared by the API routes, the UI and `scripts/qa.ts`.
+- `app/app/page.tsx`: the app page; it only composes the sections.
+- `app/app/useFirstLookApp.ts`: the page's state, effects and actions, with `hooks/usePropertyWorkspace.ts` (deal inputs, comps, rehab, autosaved per parcel) and `hooks/usePipeline.ts`.
+- `app/app/model.ts`: the page's types, constants and pure helpers (filters, comp analysis, bid settings).
+- `app/app/AppContext.tsx` and `app/app/_components/`: one component per section (top bar, module nav, Tax Sale columns, each Real Estate OS module, Copilot), reading state through `useApp()`.
+- `components/`: self-contained screens and widgets (Auction Day, Holdings, list import, risk panel, charts).
+
 ## CI
 
 `.github/workflows/ci.yml` runs the typecheck and `npm run build` (which runs both QA suites and `npm audit --audit-level=high`) on every pull request and on pushes to `master`.
