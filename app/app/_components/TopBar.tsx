@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef } from "react";
 import type { AppNotification, NotificationTarget } from "@/lib/engine";
 import { NotificationBell } from "@/components/NotificationBell";
+import { AccountMenu } from "@/components/AccountMenu";
 import { useApp } from "../AppContext";
 import { MODULE_TITLES } from "./OsNav";
 import styles from "../app.module.css";
@@ -102,6 +103,7 @@ export function TopBar() {
           </div>
         </details>
         <NotificationBell properties={data?.properties ?? null} onOpen={openFromNotification} emailDelivery={runtimeCapabilities?.alertDelivery ?? "unavailable"} />
+        <AccountMenu />
       </div>
     </header>
   );

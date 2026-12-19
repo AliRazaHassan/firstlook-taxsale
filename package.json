@@ -2,7 +2,7 @@
   "name": "firstlook",
   "version": "1.0.0",
   "private": true,
-  "description": "FirstLook \u2014 tax-sale deal screener MVP for real estate investors",
+  "description": "FirstLook — tax-sale deal screener MVP for real estate investors",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -13,7 +13,8 @@
     "qa": "node --import tsx scripts/qa.ts",
     "prebuild": "npm run qa && npm run qa:routes && npm audit --audit-level=high",
     "qa:routes": "node --import tsx scripts/qa-routes.ts",
-    "qa:alerts-db": "node --import tsx scripts/qa-alerts-db.ts"
+    "qa:alerts-db": "node --import tsx scripts/qa-alerts-db.ts",
+    "qa:accounts-db": "node --import tsx scripts/qa-accounts-db.ts"
   },
   "engines": {
     "node": ">=20"

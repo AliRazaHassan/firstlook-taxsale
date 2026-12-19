@@ -66,6 +66,7 @@ export type RuntimeCapabilities = {
   database: "configured" | "not-configured";
   countyWatchRegistration: "persistent" | "disabled";
   alertDelivery: "unavailable" | "dry-run" | "email";
+  accounts?: "unavailable" | "dev-links" | "email";
   aiConcierge: string;
   aiEngineer: string;
   aiModel: string;

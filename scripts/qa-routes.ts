@@ -14,6 +14,10 @@ import { POST as alertsSubscribePOST } from "../app/api/alerts/subscribe/route";
 import { POST as alertsRunPOST } from "../app/api/alerts/run/route";
 import { GET as alertsUnsubGET } from "../app/api/alerts/unsubscribe/route";
 import { GET as alertsConfirmGET } from "../app/api/alerts/confirm/route";
+import { POST as authRequestPOST } from "../app/api/auth/request/route";
+import { GET as authMeGET } from "../app/api/auth/me/route";
+import { GET as authVerifyGET } from "../app/api/auth/verify/route";
+import { GET as syncGET, POST as syncPOST } from "../app/api/sync/route";
 
 let ipCounter = 10;
 function jsonRequest(url: string, body: unknown, headers: Record<string,string> = {}) {
@@ -207,6 +211,17 @@ async function run() {
   const oversizedCsv = "x".repeat(1_000_001);
   const oversizedResearch = await researchPOST(jsonRequest("https://qa.local/api/research", { csv: oversizedCsv }));
   assert.equal(oversizedResearch.status, 413, "research payload over 1 MB should reject");
+
+  // Accounts are off without a database, and every account route says so safely.
+  assert.equal(health.capabilities.accounts, "unavailable", "accounts need a database");
+  const me = await jsonBody<any>(await authMeGET(new Request("https://qa.local/api/auth/me")));
+  assert.equal(me.mode, "unavailable");
+  assert.equal(me.user, null);
+  assert.equal((await authRequestPOST(jsonRequest("https://qa.local/api/auth/request", { email: "a@example.com" }))).status, 503);
+  assert.equal((await authVerifyGET(new Request("https://qa.local/api/auth/verify?token=short"))).status, 400);
+  assert.equal((await syncGET(new Request("https://qa.local/api/sync", { headers: { cookie: "fl_session=" + "a".repeat(43) } }))).status, 401);
+  const crossSite = await syncPOST(jsonRequest("https://qa.local/api/sync", { changes: [] }, { origin: "https://evil.example", host: "qa.local" }));
+  assert.equal(crossSite.status, 403, "cross-site sync writes are refused");
 
   console.log("FirstLook route QA: seeded upload + API smoke tests passed.");
 }

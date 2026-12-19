@@ -19,6 +19,8 @@ import {
 } from "../lib/engine/importList";
 import { parseTaxSaleCsv } from "../lib/engine/ingest";
 import { AlertSnapshotSchema, TokenSchema, confirmEmail, digestAllowed, digestEmail, dueForEmail, hashToken, newToken, secretMatches, snapshotList, unsubscribeSignature, verifyUnsubscribe } from "../lib/alerts/core";
+import { isSyncKey } from "../lib/accounts/syncKeys";
+import { loadSyncState, pendingChanges, pullChanges, pushChanges, valueHash, SYNC_BACKUP_KEY, type KeyValueStore, type RemoteItem, type SyncTransport } from "../lib/client/accountSync";
 import { alertsToSend, buildNotifications, listSaleDate, pruneIds, unreadCount } from "../lib/engine/notifications";
 import { attachRiskFlags, parcelRiskFlags, summarizeRisk, uncheckedRisks } from "../lib/engine/riskFlags";
 import {
@@ -85,7 +87,7 @@ function synthetic(overrides: Partial<ScoredProperty>): ScoredProperty {
   };
 }
 
-function run() {
+async function run() {
   const normalized = normalizeBuyBox({
     maxTaxBurdenRatio: 0,
     maxLookFirst: 999,
@@ -718,7 +720,89 @@ function run() {
   assert.equal(checkRateLimit(req, "qa-rate", 2, 60000).ok, true, "second request should pass rate limit");
   assert.equal(checkRateLimit(req, "qa-rate", 2, 60000).ok, false, "third request should be throttled");
 
+  // Account sync: which keys travel with the account
+  assert(isSyncKey("firstlook-holdings-v1"));
+  assert(isSyncKey("firstlook-workspace-06-123-45"));
+  assert(isSyncKey("firstlook-auction-v1:GA|Clayton|2026-12-01"));
+  assert(!isSyncKey("firstlook-email-alerts-v1"), "device-only email-alert tokens must not sync");
+  assert(!isSyncKey("firstlook-sync-state-v1"));
+  assert(!isSyncKey("firstlook-workspace-"), "a bare prefix is not a key");
+  assert(!isSyncKey("firstlook-workspace-<script>"));
+  assert(!isSyncKey("other-app-key"));
+
+  // Account sync: two devices against an in-memory server with optimistic versions
+  class MemStore implements KeyValueStore {
+    m = new Map<string, string>();
+    get length() { return this.m.size; }
+    key(i: number) { return [...this.m.keys()][i] ?? null; }
+    getItem(k: string) { return this.m.has(k) ? (this.m.get(k) as string) : null; }
+    setItem(k: string, v: string) { this.m.set(k, String(v)); }
+    removeItem(k: string) { this.m.delete(k); }
+  }
+  const server = new Map<string, RemoteItem>();
+  let seq = 0;
+  const transport: SyncTransport = {
+    async pull(since) {
+      const items = [...server.values()].filter((i) => i.version > since).sort((a, b) => a.version - b.version);
+      return { items, cursor: items.length ? items[items.length - 1].version : since };
+    },
+    async push(changes) {
+      const applied: { key: string; version: number }[] = [];
+      const conflicts: RemoteItem[] = [];
+      for (const c of changes) {
+        const cur = server.get(c.key);
+        const ok = c.base === 0 ? !cur || cur.value === null || cur.value === c.value : cur?.version === c.base;
+        if (ok) {
+          const item = { key: c.key, value: c.value, version: ++seq };
+          server.set(c.key, item);
+          applied.push({ key: c.key, version: item.version });
+        } else conflicts.push(cur ?? { key: c.key, value: null, version: 0 });
+      }
+      return { applied, conflicts };
+    },
+  };
+  async function fullSync(store: MemStore) {
+    const st = loadSyncState(store, "qa@example.com");
+    await pullChanges(store, st, transport);
+    const r = await pushChanges(store, st, transport);
+    store.setItem("firstlook-sync-state-v1", JSON.stringify(st));
+    return { st, ...r };
+  }
+  const laptop = new MemStore();
+  const phone = new MemStore();
+  laptop.setItem("firstlook-holdings-v1", "[1]");
+  laptop.setItem("firstlook-email-alerts-v1", "device-token");
+  const firstSync = await fullSync(laptop);
+  assert.equal(firstSync.sent, 1, "first sign-in uploads this browser's data");
+  assert(!server.has("firstlook-email-alerts-v1"), "device-only keys stay on the device");
+  await fullSync(phone);
+  assert.equal(phone.getItem("firstlook-holdings-v1"), "[1]", "a second device receives the data");
+  phone.setItem("firstlook-holdings-v1", "[1,2]");
+  await fullSync(phone);
+  const lapState = loadSyncState(laptop, "qa@example.com");
+  assert.equal(pendingChanges(laptop, lapState).length, 0, "nothing pending when unchanged");
+  const changed = await pullChanges(laptop, lapState, transport, true);
+  assert.deepEqual(changed, ["firstlook-holdings-v1"], "dry pull sees the newer copy");
+  assert.equal(laptop.getItem("firstlook-holdings-v1"), "[1]", "dry pull leaves local data alone");
+  // Both devices edit the same key: the server copy wins, the loser is backed up.
+  laptop.setItem("firstlook-holdings-v1", "[1,3]");
+  const conflict = await fullSync(laptop);
+  assert.equal(laptop.getItem("firstlook-holdings-v1"), "[1,2]", "newer server copy wins a conflict");
+  assert(JSON.parse(laptop.getItem(SYNC_BACKUP_KEY) as string).items["firstlook-holdings-v1"].value === "[1,3]", "the replaced local copy is kept in the backup");
+  assert.equal(conflict.st.keys["firstlook-holdings-v1"].h, valueHash("[1,2]"));
+  // A deletion travels too.
+  laptop.removeItem("firstlook-holdings-v1");
+  await fullSync(laptop);
+  assert.equal(server.get("firstlook-holdings-v1")?.value, null, "a local delete is sent as a tombstone");
+  await fullSync(phone);
+  assert.equal(phone.getItem("firstlook-holdings-v1"), null, "the delete reaches the other device");
+  // A different account in the same browser starts from scratch.
+  assert.equal(loadSyncState(laptop, "other@example.com").cursor, 0);
+
   console.log("FirstLook QA: all deterministic regression checks passed.");
 }
 
-run();
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

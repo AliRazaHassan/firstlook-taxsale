@@ -76,6 +76,19 @@ Deadline emails (the bell's urgent and due-soon items) work like this:
 With a database but no Resend key, alerts run in **test mode**: sign-ups and the daily job work, and emails are logged (address masked) instead of sent. The bell says so.
 
 
+### Accounts and cloud sync
+
+Without an account, everything a user saves lives only in their browser. With accounts switched on, a **Sign in** button appears in the top bar:
+
+1. The user enters an email and gets a one-time sign-in link (valid 20 minutes, links to one address at most once a minute). Opening the link shows a button; only pressing it signs in, so mail scanners that open links cannot spend it. No passwords are stored.
+2. The session is an HttpOnly, SameSite=Lax cookie that lasts 30 days from last use. Sign-in links and session tokens are stored only as SHA-256 hashes.
+3. Holdings, buy box, bid settings, valuation overrides, column mappings, per-parcel workspaces, pipeline stages, checklists and auction sessions sync to the account (`lib/accounts/syncKeys.ts` is the list; the server refuses other keys). On first sign-in the browser's data is uploaded. Saves go up every few seconds; each key carries a version, and if two devices edit the same item the copy saved first wins and the other is kept in a backup in that browser. Another device's newer data is offered with a "Reload to get it" prompt.
+4. Limits: 512 KB per item, 8 MB per account. Users can sign out, sign out and clear the browser (shared computers), or delete the account and everything synced to it.
+
+Accounts need `DATABASE_URL` plus real email sending (`RESEND_API_KEY`, `ALERTS_FROM`, `APP_URL`, the same as email alerts). Without email sending, sign-in is hidden. For local testing only, `ACCOUNTS_DEV_LINKS=1` with `next dev` shows the sign-in link in the page instead of emailing it; it is ignored in production because anyone could sign in as any address.
+
+`npm run qa:accounts-db` (with `DATABASE_URL`) tests sign-in, sessions, sync conflicts, quota, sign-out and delete against a real Postgres; CI runs it.
+
 `TRUSTED_PROXY_HOPS` (default `1`) tells the rate limiter how many proxies sit in front of the app; it reads the client address that many entries from the end of `X-Forwarded-For`, which a client cannot forge. Raise it only if you add another proxy (for example a CDN) in front of Render.
 
 **Auction day on the free plan:** Render's free plan sleeps after inactivity and the first request can take close to a minute. Open the app and load your list before the sale starts; Auction Day and Holdings run in the browser once the page has loaded.
@@ -87,6 +100,7 @@ With a database but no Resend key, alerts run in **test mode**: sign-ups and the
 - `app/app/useFirstLookApp.ts`: the page's state, effects and actions, with `hooks/usePropertyWorkspace.ts` (deal inputs, comps, rehab, autosaved per parcel) and `hooks/usePipeline.ts`.
 - `app/app/model.ts`: the page's types, constants and pure helpers (filters, comp analysis, bid settings).
 - `app/app/AppContext.tsx` and `app/app/_components/`: one component per section (top bar, module nav, Tax Sale columns, each Real Estate OS module, Copilot), reading state through `useApp()`.
+- `lib/accounts/` and `lib/client/account*.ts`: sign-in, sessions and the browser sync.
 - `components/`: self-contained screens and widgets (Auction Day, Holdings, list import, risk panel, charts).
 
 ## CI
