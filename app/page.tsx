@@ -55,7 +55,7 @@ const FAQ = [
   },
   {
     q: "Which counties work?",
-    a: "Any county list with parcel, address and opening bid columns. Redemption rules are loaded for Georgia (with a Clayton pack) and common Florida and Texas patterns; other counties are marked unverified.",
+    a: "Any county list with parcel, address and opening bid columns. Statewide redemption rules are loaded for 18 states (GA with a Clayton pack, FL, TX, AL, AZ, CA, CO, IL, IN, IA, MD, MI, NJ, NC, OH, PA, SC, TN), each citing its statute and marked as not attorney-reviewed; other states are marked unverified.",
   },
   {
     q: "Where is my data kept?",

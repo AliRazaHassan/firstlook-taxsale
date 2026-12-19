@@ -86,7 +86,10 @@ export type RedemptionOutlook = {
   periodMonths: number;
   clearTitleMonths: number;
   premiumPctFirstYear: number;
-  /** If the owner redeems in the first year: premium on the max bid, less auction fees. */
+  /** The premium is a ceiling (bid-down lien rate, county rate, rising scale), not what you will earn. */
+  premiumIsMaximum: boolean;
+  saleType: "tax_deed" | "tax_lien" | "hybrid";
+  /** If the owner redeems in the first year: premium on the max bid, less auction fees. Null for lien sales. */
   redeemedProfitAtMaxBid: number | null;
   basis: string;
 };

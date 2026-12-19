@@ -82,6 +82,12 @@ export function ParcelDetail() {
               <div className={styles.rulesBox}>
                 <strong>{diligence.rules.label}</strong>
                 <div style={{ marginTop: "0.35rem" }}>{diligence.rules.redemptionSummary}</div>
+                {diligence.rules.review ? (
+                  <div className="muted" style={{ marginTop: "0.35rem", fontSize: "0.8rem" }}>
+                    Figures checked against statute text on {diligence.rules.review.checkedOn}; not reviewed by an attorney.
+                    {diligence.rules.review.uncertain.length ? ` Still to confirm: ${diligence.rules.review.uncertain.join(" ")}` : ""}
+                  </div>
+                ) : null}
                 <div style={{ marginTop: "0.35rem" }} className="muted">
                   Valuation: {diligence.valuation.label} — {diligence.valuation.detail}
                 </div>
@@ -174,9 +180,20 @@ export function ParcelDetail() {
                   <span>
                     If not redeemed: the max bid assumes you carry the property {selected.redemptionOutlook.periodMonths} months of redemption plus {selected.redemptionOutlook.clearTitleMonths} months to clear title before rehab and resale.
                   </span>
-                  <span>
-                    If redeemed in the first year: you get your bid back plus a {pct(selected.redemptionOutlook.premiumPctFirstYear)} premium, about {money(selected.redemptionOutlook.redeemedProfitAtMaxBid)} at the max bid, less any costs the county does not refund.
-                  </span>
+                  {selected.redemptionOutlook.saleType === "tax_lien" ? (
+                    <span>
+                      If redeemed: you get the lien amount back plus interest of {selected.redemptionOutlook.premiumIsMaximum ? "up to " : ""}
+                      {pct(selected.redemptionOutlook.premiumPctFirstYear)} a year on what you paid for the lien, not on this max bid.
+                      {selected.redemptionOutlook.premiumIsMaximum ? " That is the legal maximum; competitive bidding usually wins at a much lower rate." : ""}
+                    </span>
+                  ) : (
+                    <span>
+                      If redeemed in the first year: you get your bid back plus a {selected.redemptionOutlook.premiumIsMaximum ? "premium of up to " : ""}
+                      {pct(selected.redemptionOutlook.premiumPctFirstYear)}{selected.redemptionOutlook.premiumIsMaximum ? "" : " premium"}, about{" "}
+                      {selected.redemptionOutlook.premiumIsMaximum ? "at most " : ""}
+                      {money(selected.redemptionOutlook.redeemedProfitAtMaxBid)} at the max bid, less any costs the county does not refund.
+                    </span>
+                  )}
                 </>
               ) : (
                 <span>No post-sale redemption for a deed buyer here. The max bid includes {selected.redemptionOutlook.clearTitleMonths} months to clear title before rehab and resale.</span>
