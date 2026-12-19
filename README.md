@@ -77,6 +77,14 @@ Deadline emails (the bell's urgent and due-soon items) work like this:
 With a database but no Resend key, alerts run in **test mode**: sign-ups and the daily job work, and emails are logged (address masked) instead of sent. The bell says so.
 
 
+### Copilot (AI)
+
+Set `OPENAI_API_KEY` to an OpenAI API key to turn on Copilot answers; `OPENAI_CONCIERGE_MODEL` picks the model (default `gpt-4.1-mini`). Without a key the Copilot falls back to built-in rules, and `/api/health` reports `aiConcierge: "missing-key"`. Create the key in the OpenAI dashboard and paste it into Render's environment settings only, never into code or chat. `FIRSTLOOK_ADMIN_KEY` protects the admin-only engineer route.
+
+### Terms, Privacy and contact
+
+`/terms` and `/privacy` are drafted from what the app actually stores and sends (local storage, accounts, alerts, Render, Resend, OpenAI, Census). Set `LEGAL_COMPANY_NAME`, `SUPPORT_EMAIL` and `LEGAL_GOVERNING_LAW` (e.g. `Georgia`); until all three are set the pages show a "Draft" note, and the footer's Contact link appears once `SUPPORT_EMAIL` is set. **Have a lawyer review both pages before selling**, and update `LEGAL_EFFECTIVE_DATE` in `lib/legal.ts` when the wording changes.
+
 ### Accounts and cloud sync
 
 Without an account, everything a user saves lives only in their browser. With accounts switched on, a **Sign in** button appears in the top bar:

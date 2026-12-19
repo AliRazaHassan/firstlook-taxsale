@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { legalConfig } from "@/lib/legal";
 import styles from "./page.module.css";
 
 const FEATURES = [
@@ -127,6 +128,7 @@ function ProductPreview() {
 }
 
 export default function LandingPage() {
+  const supportEmail = legalConfig().supportEmail;
   return (
     <main className={styles.page}>
       <section className={styles.hero}>
@@ -268,7 +270,14 @@ export default function LandingPage() {
           <Mark />
           FirstLook
         </Link>
-        <p>Decision support for tax-sale investors. Not legal, tax or investment advice: verify title, liens and county rules before you bid.</p>
+        <div className={styles.footerRight}>
+          <p>Decision support for tax-sale investors. Not legal, tax or investment advice: verify title, liens and county rules before you bid.</p>
+          <nav className={styles.footerLinks} aria-label="Legal">
+            <Link href="/terms">Terms</Link>
+            <Link href="/privacy">Privacy</Link>
+            {supportEmail ? <a href={`mailto:${supportEmail}`}>Contact</a> : null}
+          </nav>
+        </div>
       </footer>
     </main>
   );
