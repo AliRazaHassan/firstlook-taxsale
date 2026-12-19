@@ -30,3 +30,17 @@ export type {
   ValuationOverrides,
 } from "./types";
 export { BuyBoxSchema, InputPropertySchema, ValuationOverrideSchema, ValuationOverridesSchema } from "./types";
+export {
+  AuctionSessionSchema,
+  CAUTION_SHARE,
+  auctionResultsCsv,
+  auctionSummary,
+  bidSignal,
+  lotFor,
+  newAuctionSession,
+  recordOutcome,
+  reopenLot,
+  saleKeyFor,
+  setCurrentBid,
+} from "./auction";
+export type { AuctionLot, AuctionParcel, AuctionSession, AuctionSummary, BidSignal, LotStatus } from "./auction";

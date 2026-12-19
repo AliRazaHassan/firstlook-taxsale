@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BidGauge, FunnelChart, ScoreBars, SparkBars, WorkflowDiagram } from "@/components/Charts";
+import { AuctionDay } from "@/components/AuctionDay";
 import {
   DEFAULT_BUY_BOX,
   computeParcelBid,
@@ -45,7 +46,7 @@ type ResearchResponse = {
 type FilterMode = "all" | "look" | "flagged" | "clean" | "headroom" | "overbid";
 type SortMode = "rank" | "score" | "maxBid" | "cryOut" | "spread";
 type SideTab = "research" | "buybox" | "bid" | "watch";
-type OsModule = "taxsale" | "property360" | "analyzer" | "comps" | "rehab" | "financing" | "diligence" | "pipeline" | "portfolio";
+type OsModule = "taxsale" | "auction" | "property360" | "analyzer" | "comps" | "rehab" | "financing" | "diligence" | "pipeline" | "portfolio";
 type DealStrategy = "flip" | "rental" | "brrrr";
 type ConciergeMessage = { role: "user" | "assistant"; text: string };
 type AiContextMenu = { x: number; y: number; label: string; value: string } | null;
@@ -759,6 +760,7 @@ export default function AppPage() {
   const copilotQuickPrompts = useMemo(() => {
     const promptsByModule: Record<OsModule, string[]> = {
       taxsale: ["Why this score?", "Explain max bid", "Which deals fail my Buy Box?", "What should I verify next?"],
+      auction: ["Explain this walk-away price", "Why is this max bid provisional?", "What should make me skip this lot?", "How much budget should I hold back?"],
       property360: ["Give me the deal brief", "What evidence is weakest?", "What could kill this deal?", "What should I verify next?"],
       analyzer: ["Audit this scenario", "Explain the MAO", "Which assumption moves profit most?", "Find calculation risks"],
       comps: ["Audit these comps", "How strong is this ARV?", "Which comp is weakest?", "What comp evidence is missing?"],
@@ -1032,13 +1034,23 @@ export default function AppPage() {
 
       <nav className={styles.osNav} aria-label="Real Estate OS modules">
         {([
-          ["taxsale","Tax Sale"],["property360","Property 360"],["analyzer","Deal Analyzer"],["comps","Comps & ARV"],["rehab","Rehab"],["financing","Financing"],["diligence","Due Diligence"],["pipeline","Pipeline"],["portfolio","Portfolio"],
+          ["taxsale","Tax Sale"],["auction","Auction Day"],["property360","Property 360"],["analyzer","Deal Analyzer"],["comps","Comps & ARV"],["rehab","Rehab"],["financing","Financing"],["diligence","Due Diligence"],["pipeline","Pipeline"],["portfolio","Portfolio"],
         ] as const).map(([key,label]) => (
           <button key={key} className={osModule === key ? styles.osNavActive : ""} onClick={() => setOsModule(key)}>{label}</button>
         ))}
       </nav>
 
-      {osModule !== "taxsale" ? (
+      {osModule === "auction" ? (
+        <AuctionDay
+          properties={data?.properties ?? []}
+          onOpenParcel={(p) => {
+            setSelected(p);
+            setOsModule("taxsale");
+          }}
+        />
+      ) : null}
+
+      {osModule !== "taxsale" && osModule !== "auction" ? (
         <section className={styles.osWorkspace}>
           <div className={styles.osHero}>
             <div><span className="pill pill-mint">FirstLook Real Estate OS</span><h1>{osModule === "property360" ? "Property 360" : osModule === "analyzer" ? "Deal Analyzer" : ({ comps:"Comps & ARV", rehab:"Rehab Estimator", financing:"Financing Lab", diligence:"Due Diligence", pipeline:"Deal Pipeline", portfolio:"Portfolio" } as Record<string,string>)[osModule]}</h1>
