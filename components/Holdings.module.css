@@ -1,0 +1,217 @@
+.wrap {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  max-width: 1100px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.head h1 {
+  margin: 0.35rem 0 0.25rem;
+  font-family: var(--font-display);
+}
+
+.head p {
+  margin: 0;
+  max-width: 70ch;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 0.6rem;
+}
+
+.summary > div {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.summary span {
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+  font-weight: 650;
+}
+
+.summary strong {
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.alert {
+  color: var(--danger);
+}
+
+.error {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  color: var(--danger);
+  background: rgba(161, 40, 40, 0.06);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.card {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.85rem;
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.cardHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.cardHead h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.cardHead p {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+}
+
+.tags {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.next {
+  margin: 0;
+  font-weight: 600;
+}
+
+.facts {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.facts div {
+  display: grid;
+}
+
+.facts dt {
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+  font-weight: 650;
+}
+
+.facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.remove {
+  margin-left: auto;
+  color: var(--danger);
+}
+
+.stageForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: flex-end;
+  padding: 0.6rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+}
+
+.stageForm label,
+.grid label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--ink-soft);
+  min-width: 0;
+}
+
+.stageForm input,
+.grid input,
+.more textarea {
+  font: inherit;
+  font-weight: 400;
+  min-height: 38px;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: #fff;
+  width: 100%;
+  min-width: 0;
+}
+
+.more summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 650;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.more p {
+  font-size: 0.8rem;
+  margin: 0.4rem 0 0;
+}
+
+.empty {
+  margin: 0;
+}
+
+.add {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.add h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: 0.6rem;
+}
+
+.add button {
+  justify-self: start;
+}

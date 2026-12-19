@@ -8,10 +8,30 @@ declare global {
 const buckets = global.__firstlookRateLimits ?? new Map<string, Bucket>();
 global.__firstlookRateLimits = buckets;
 
-function clientKey(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+const MAX_BUCKETS = 10_000;
+
+/**
+ * The client address as the platform's proxy saw it. A client can put anything at the start of
+ * X-Forwarded-For, but each trusted proxy appends the address it received the request from, so
+ * the entry TRUSTED_PROXY_HOPS from the end (1 on Render: its own proxy) cannot be forged.
+ */
+export function clientKey(request: Request): string {
+  const hops = Math.max(1, Math.floor(Number(process.env.TRUSTED_PROXY_HOPS ?? 1)) || 1);
+  const chain = (request.headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const forwarded = chain.length ? chain[Math.max(0, chain.length - hops)] : "";
   const realIp = request.headers.get("x-real-ip")?.trim();
   return forwarded || realIp || "unknown";
+}
+
+/** Expired buckets are dropped once the table gets large, so memory does not grow without bound. */
+function pruneExpired(now: number) {
+  if (buckets.size < MAX_BUCKETS) return;
+  for (const [key, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(key);
+  }
 }
 
 export function checkRateLimit(
@@ -21,6 +41,7 @@ export function checkRateLimit(
   windowMs: number,
 ): { ok: true; remaining: number; resetAt: number } | { ok: false; retryAfterSeconds: number; resetAt: number } {
   const now = Date.now();
+  pruneExpired(now);
   const key = `${scope}:${clientKey(request)}`;
   const current = buckets.get(key);
 

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { calculateDealAnalysis, calculateMaxBid, computeParcelBid, normalizeBuyBox, propertiesToBidSheet, propertiesToCsv, redemptionPremiumPct, rescoreExisting, resolveCountyRules, InputPropertySchema, ValuationOverridesSchema, type DealAnalysisInput, type ScoredProperty } from "../lib/engine";
-import { checkRateLimit } from "../lib/rateLimit";
+import { checkRateLimit, clientKey } from "../lib/rateLimit";
+import { assessorUrlFor, buildResearchLinks } from "../lib/engine/links";
+import { addMonths, holdingTimeline, holdingsCsv, holdingsSummary, mergeHoldings, newHolding, parseSaleDate, setStage, sortHoldings } from "../lib/engine/holdings";
 import {
   applyMapping,
   headerSignature,
@@ -589,6 +591,68 @@ function run() {
   assert((gov.dealTruth?.titleLegal ?? 100) <= 20, "a skip flag caps the title/legal score");
   assert(!propertiesToBidSheet(ranked).includes("R-GOV"), "the bid sheet leaves out parcels flagged skip");
   assert(propertiesToCsv(ranked).includes("Government-owned"), "the full CSV lists the risk flags");
+
+  // Multi-county: no Clayton defaults leak into other counties
+  assert(assessorUrlFor({ state: "GA", county: "Clayton", parcel_id: "05176A D012" }).includes("ClaytonCountyGA"));
+  assert(assessorUrlFor({ state: "GA", county: "Clayton County", parcel_id: "X" }).includes("ClaytonCountyGA"), "a county suffix still finds Clayton");
+  const cobb = assessorUrlFor({ state: "GA", county: "Cobb", parcel_id: "16-0001" });
+  assert(!cobb.includes("Clayton") && cobb.includes("Cobb"), "other counties must not link to Clayton's assessor");
+  const harrisLinks = buildResearchLinks({ ...synthetic({}), county: "Harris", state: "TX", city_hint: "" }, null, null, null);
+  assert(!harrisLinks.googleMapsUrl.includes("Jonesboro") && harrisLinks.googleMapsUrl.includes("Harris"), "no city borrowed from Clayton");
+  assert.equal(resolveCountyRules("GA", "Fulton").id, "ga-generic", "every Georgia county gets the statewide redemption rules");
+  assert.equal(resolveCountyRules("Georgia", "Fulton County").redemption?.periodMonths, 12);
+  assert.equal(resolveCountyRules("GA", "Clayton County").id, "ga-clayton");
+
+  // Holdings
+  assert.equal(parseSaleDate("07/07/2026"), "2026-07-07");
+  assert.equal(parseSaleDate("2026-07-07"), "2026-07-07");
+  assert.equal(parseSaleDate("7/7/26"), "2026-07-07");
+  assert.equal(parseSaleDate("02/30/2026"), null, "impossible dates are rejected");
+  assert.equal(parseSaleDate("TBD"), null);
+  assert.equal(addMonths("2026-01-31", 1), "2026-02-28");
+  assert.equal(addMonths("2026-07-07", 12), "2027-07-07");
+  const ga = newHolding({ parcel_id: "H1", address: "1 OAK ST", county: "Clayton", state: "GA", saleDate: "07/07/2026", purchasePrice: 50000 });
+  assert.equal(ga.stage, "redemption");
+  const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
+  let tl = holdingTimeline(ga, at("2026-08-01"));
+  assert.equal(tl.redemptionEnds, "2027-07-07");
+  assert.equal(tl.titleTarget, "2028-01-07", "clear-title months follow the redemption end");
+  assert.equal(tl.premiumIfRedeemedToday, 10000, "first-year Georgia premium is 20% of the price paid");
+  assert.equal(tl.payoffIfRedeemedToday, 60000);
+  assert.equal(tl.urgency, "waiting");
+  assert.equal(holdingTimeline(ga, at("2027-06-01")).urgency, "soon", "within 60 days of the redemption end");
+  tl = holdingTimeline(ga, at("2027-08-01"));
+  assert.equal(tl.urgency, "overdue");
+  assert.equal(tl.premiumIfRedeemedToday, null, "no payoff is quoted after redemption ends");
+  assert(/barment/i.test(tl.nextStep));
+  const fl = newHolding({ parcel_id: "H2", address: "2 PALM AVE", county: "Orange", state: "FL", saleDate: "2026-07-07", purchasePrice: 30000 });
+  assert.equal(fl.stage, "quiet-title", "no post-sale redemption: straight to clearing title");
+  assert.equal(holdingTimeline(fl, at("2026-08-01")).titleTarget, "2027-01-07");
+  const unknown = newHolding({ parcel_id: "H3", address: "3 ELM", county: "Nowhere", state: "ZZ", saleDate: "2026-07-07", purchasePrice: 1000 });
+  assert.equal(unknown.terms, null);
+  assert(/No redemption rules/.test(holdingTimeline(unknown, at("2026-08-01")).nextStep));
+  assert.throws(() => newHolding({ parcel_id: "H4", address: "4 ELM", county: "Clayton", state: "GA", saleDate: "", purchasePrice: 1 }), /not a date/);
+  assert.throws(() => setStage(ga, "redeemed", {}), /amount received/);
+  const redeemed = setStage(ga, "redeemed", { date: "2026-12-01", proceeds: 60000 });
+  assert.equal(holdingTimeline(redeemed, at("2026-12-02")).realizedGain, 10000);
+  const merged = mergeHoldings([ga], [ga, fl]);
+  assert.equal(merged.added, 1);
+  assert.equal(merged.skipped, 1, "the same parcel and sale date is not added twice");
+  const sum = holdingsSummary([redeemed, fl, ga], at("2026-08-01"));
+  assert.equal(sum.open, 2);
+  assert.equal(sum.closed, 1);
+  assert.equal(sum.capitalDeployed, 80000);
+  assert.equal(sum.premiumIfAllRedeemedToday, 10000);
+  assert.equal(sum.realizedGain, 10000);
+  assert.equal(sortHoldings([ga, unknown], at("2026-08-01"))[0].parcel_id, "H3", "holdings needing action come first");
+  const hcsv = holdingsCsv([{ ...ga, notes: "=HYPERLINK(1)" }], at("2026-08-01"));
+  assert(hcsv.includes("2027-07-07") && hcsv.includes("'=HYPERLINK"), "holdings CSV has dates and is formula-safe");
+
+  // Rate limiting keys on the address the proxy saw, not what the client typed first
+  const spoofA = new Request("https://firstlook.local/a", { headers: { "x-forwarded-for": "1.1.1.1, 198.51.100.7" } });
+  const spoofB = new Request("https://firstlook.local/b", { headers: { "x-forwarded-for": "2.2.2.2, 198.51.100.7" } });
+  assert.equal(clientKey(spoofA), "198.51.100.7");
+  assert.equal(clientKey(spoofA), clientKey(spoofB), "a forged first X-Forwarded-For entry must not get a fresh rate-limit bucket");
 
   const req = new Request("https://firstlook.local/test", { headers: { "x-forwarded-for": "203.0.113.9" } });
   assert.equal(checkRateLimit(req, "qa-rate", 2, 60000).ok, true, "first request should pass rate limit");
