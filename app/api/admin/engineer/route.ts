@@ -9,9 +9,9 @@ const Body = z.object({
   request: z.string().trim().min(3).max(2000),
   module: z.string().max(80).optional(),
   strategy: z.enum(["flip","rental","brrrr"]).optional(),
-  inputs: z.record(z.unknown()).optional(),
-  results: z.record(z.unknown()).optional(),
-  property: z.record(z.unknown()).optional(),
+  inputs: z.record(z.string(), z.unknown()).optional(),
+  results: z.record(z.string(), z.unknown()).optional(),
+  property: z.record(z.string(), z.unknown()).optional(),
 });
 
 function authorized(request: Request) {
