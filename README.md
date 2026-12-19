@@ -34,6 +34,7 @@ FirstLook automates: rank → walk-away max bid → county rules → diligence c
 - Overbid guard
 - Auction **bid sheet** export
 - **Auction Day** mode: type the bid called in the room and get GO / CAUTION / STOP against your walk-away price (the lower of the max bid and your remaining budget); record each lot as won, lost, withdrawn or skipped; wins over max bid are flagged; results export to CSV and the session is saved in the browser
+- **County list import**: upload the county's own CSV, TSV or TXT (title lines above the header are skipped, any delimiter) and review a column mapping before research; county/state can be set for the whole list; "$1,234.56" amounts and tax-year ranges are normalized; rows with no parcel, duplicates, bad amounts or no address are set aside with the line number and reason; mappings are remembered per column layout; lists over 100 rows are researched in batches of 100
 - CSV template download
 - County watch persistence when `DATABASE_URL` is configured
 - Research-session persistence API

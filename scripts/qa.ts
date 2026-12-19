@@ -2,6 +2,21 @@ import assert from "node:assert/strict";
 import { calculateDealAnalysis, calculateMaxBid, computeParcelBid, normalizeBuyBox, propertiesToBidSheet, propertiesToCsv, redemptionPremiumPct, rescoreExisting, resolveCountyRules, InputPropertySchema, ValuationOverridesSchema, type DealAnalysisInput, type ScoredProperty } from "../lib/engine";
 import { checkRateLimit } from "../lib/rateLimit";
 import {
+  applyMapping,
+  headerSignature,
+  mappingProblems,
+  normalizeCounty,
+  normalizeState,
+  normalizeTaxYears,
+  parseMoney,
+  readTable,
+  restoreMapping,
+  saveableMapping,
+  suggestMapping,
+  toCanonicalCsv,
+} from "../lib/engine/importList";
+import { parseTaxSaleCsv } from "../lib/engine/ingest";
+import {
   AuctionSessionSchema,
   auctionResultsCsv,
   auctionSummary,
@@ -419,6 +434,88 @@ function run() {
   assert.equal(csvLines.length, 5, "results CSV has a header and one row per lot");
   assert(csvLines[2].includes("'=2 B ST"), "results CSV must neutralize formula-like values");
   assert(csvLines[2].includes(",YES,"), "results CSV must flag wins over max bid");
+
+  // --- County list import: header detection, mapping, cleaning, rejected rows ---
+  assert.equal(parseMoney("$12,345.67"), 12345.67);
+  assert.equal(parseMoney(" 1000 "), 1000);
+  assert.equal(parseMoney("(1,000.00)"), -1000);
+  assert.equal(parseMoney("N/A"), null);
+  assert.equal(parseMoney("12.3.4"), null);
+  assert.equal(normalizeTaxYears("2021-2023"), "2021|2022|2023");
+  assert.equal(normalizeTaxYears("2024, 2023 2024"), "2023|2024");
+  assert.equal(normalizeTaxYears("2019-21"), "2019|2020|2021");
+  assert.equal(normalizeTaxYears("none"), "");
+  assert.equal(normalizeState("Georgia"), "GA");
+  assert.equal(normalizeState("tx"), "TX");
+  assert.equal(normalizeCounty("Clayton County"), "Clayton");
+
+  const countyStyle = [
+    "Delinquent Tax Sale - First Tuesday",
+    "Listed parcels subject to change",
+    "Parcel #,Owner Name,Property Location,Tax Years,Fair Market Value,Minimum Bid",
+    '05176A D012,"DOE, JANE",10341 CANYON TRL,2022-2024,"$253,500.00","$10,727.16"',
+    "05234B A011,ROE RICHARD,8993 SADDLEWOOD DR,2024,266900,11762.32",
+    "05234B A011,ROE RICHARD,8993 SADDLEWOOD DR,2024,266900,11762.32",
+    "06070 091002,SMITH CO LLC,,2023,100000,5000",
+    "06070 091003,LEE ANN,12 MAIN ST,2023,100000,TBD",
+    "06070 091004,PARK SAM,14 MAIN ST,2023,,4000",
+    ",,,,,",
+  ].join("\n");
+  const table = readTable(countyStyle);
+  assert.equal(table.headerRow, 2, "title lines above the header row must be skipped");
+  assert.equal(table.delimiter, ",");
+  const mapping = suggestMapping(table.headers);
+  assert.equal(table.headers[mapping.parcel_id ?? -1], "Parcel #");
+  assert.equal(table.headers[mapping.owner ?? -1], "Owner Name");
+  assert.equal(table.headers[mapping.address ?? -1], "Property Location");
+  assert.equal(table.headers[mapping.cry_out_bid ?? -1], "Minimum Bid");
+  assert.equal(table.headers[mapping.assessed_fmv ?? -1], "Fair Market Value");
+  assert.equal(table.headers[mapping.tax_years ?? -1], "Tax Years");
+  assert.equal(mapping.county, null);
+  const noDefaults = { county: "", state: "", saleDate: "", city: "" };
+  assert(mappingProblems(mapping, noDefaults).some((m) => /county/i.test(m)), "a list without a county column needs a county typed in");
+  const defaults = { county: "Clayton County", state: "Georgia", saleDate: "07/07/2026", city: "Jonesboro" };
+  assert.deepEqual(mappingProblems(mapping, defaults), []);
+  assert(mappingProblems({ ...mapping, owner: mapping.address }, defaults).some((m) => /same column/.test(m)), "two fields on one column must be reported");
+
+  const imported = applyMapping(table, mapping, defaults);
+  assert.equal(imported.properties.length, 3, "good rows are kept");
+  assert.equal(imported.rejected.length, 3, "duplicate, no-address and bad-amount rows are set aside");
+  assert.deepEqual(imported.rejected.map((r) => r.line), [6, 7, 8], "rejected rows report their line in the source file");
+  assert(/earlier/.test(imported.rejected[0].reason));
+  assert(/address/.test(imported.rejected[1].reason));
+  assert(/TBD/.test(imported.rejected[2].reason), "a bad amount names the value");
+  const first = imported.properties[0];
+  assert.equal(first.owner, "DOE, JANE", "quoted commas inside a cell survive");
+  assert.equal(first.cry_out_bid, 10727.16);
+  assert.equal(first.assessed_fmv, 253500);
+  assert.equal(first.tax_years, "2022|2023|2024");
+  assert.equal(first.county, "Clayton");
+  assert.equal(first.state, "GA");
+  assert.equal(first.sale_date, "07/07/2026");
+  assert.equal(imported.properties[2].assessed_fmv, 0, "a blank value becomes $0");
+  assert(imported.warnings.some((w) => /no assessed value/.test(w)), "blank values must be called out");
+
+  const roundTrip = parseTaxSaleCsv(toCanonicalCsv(imported.properties));
+  assert.deepEqual(roundTrip.map((p) => p.parcel_id), imported.properties.map((p) => p.parcel_id), "the canonical CSV must parse back on the server");
+  assert.equal(roundTrip[0].owner, "DOE, JANE");
+
+  const tsv = "APN\tSitus Address\tAmount Due\tCounty\tState\nA-1\t1 OAK ST\t$1,500\tHarris County\tTexas\n";
+  const tsvTable = readTable(tsv);
+  assert.equal(tsvTable.delimiter, "\t", "text copied from a spreadsheet is tab-separated");
+  const tsvRows = applyMapping(tsvTable, suggestMapping(tsvTable.headers), noDefaults);
+  assert.equal(tsvRows.properties[0]?.county, "Harris");
+  assert.equal(tsvRows.properties[0]?.state, "TX");
+  assert.equal(tsvRows.properties[0]?.cry_out_bid, 1500);
+
+  const saved = saveableMapping(table.headers, mapping, defaults);
+  const reordered = [...table.headers].reverse();
+  const restored = restoreMapping(reordered, saved);
+  assert.equal(reordered[restored.cry_out_bid ?? -1], "Minimum Bid", "a saved mapping follows header names, not positions");
+  assert.equal(headerSignature(table.headers), headerSignature(table.headers.map((h) => h.toUpperCase())), "signature ignores letter case");
+  assert.throws(() => readTable("   \n  "), /empty/);
+
+  assert.equal(parseTaxSaleCsv("parcel_id,address,assessed_fmv,cry_out_bid,county,state\nP1,1 A ST,\"$100,000\",\"$5,000.50\",Clayton,GA\n")[0].cry_out_bid, 5000.5, "the server CSV parser accepts dollar amounts");
 
   const req = new Request("https://firstlook.local/test", { headers: { "x-forwarded-for": "203.0.113.9" } });
   assert.equal(checkRateLimit(req, "qa-rate", 2, 60000).ok, true, "first request should pass rate limit");

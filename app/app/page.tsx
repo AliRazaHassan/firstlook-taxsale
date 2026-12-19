@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BidGauge, FunnelChart, ScoreBars, SparkBars, WorkflowDiagram } from "@/components/Charts";
 import { AuctionDay } from "@/components/AuctionDay";
+import { ListImport } from "@/components/ListImport";
 import {
   DEFAULT_BUY_BOX,
   computeParcelBid,
@@ -223,6 +224,8 @@ export default function AppPage() {
   const [minScore, setMinScore] = useState(0);
   const [selected, setSelected] = useState<ScoredProperty | null>(null);
   const [csvText, setCsvText] = useState("");
+  const [csvName, setCsvName] = useState("Pasted list");
+  const [importOpen, setImportOpen] = useState(false);
   const [status, setStatus] = useState("Ready");
   const [sideTab, setSideTab] = useState<SideTab>("research");
   const [buyBox, setBuyBox] = useState<BuyBox>(loadBuyBox);
@@ -778,11 +781,18 @@ export default function AppPage() {
     return computeParcelBid(selected, bidPayload, valuationOverrides[selected.parcel_id]);
   }, [selected, bidPayload, valuationOverrides]);
 
-  async function runLiveResearch() {
+  /** Open the column-mapping review for the loaded or pasted list. */
+  function reviewList() {
     if (!csvText.trim()) {
-      setError("Paste a tax-sale CSV first (or use the demo).");
+      setError("Drop or paste the county's sale list first (or use the demo).");
       return;
     }
+    setError(null);
+    setImportOpen(true);
+  }
+
+  /** Research a list already in FirstLook's canonical CSV format (the import review produces it). */
+  async function runLiveResearch(csv: string, label: string) {
     setLoading(true);
     setError(null);
     setStatus("Researching with your buy box… 1–3 minutes for larger lists");
@@ -791,7 +801,7 @@ export default function AppPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          csv: csvText,
+          csv,
           buyBox: normalizeBuyBox(buyBox),
           bidDefaults: bidPayload,
           valuationOverrides,
@@ -801,8 +811,9 @@ export default function AppPage() {
       if (!res.ok) throw new Error(json.error ?? "Research failed");
       const scored = applyLocalRescore((json as ResearchResponse).properties, "live");
       applyResponse({ ...(json as ResearchResponse), ...scored });
-      setStatus(`Live research complete · ${scored.total} parcels`);
+      setStatus(`Live research complete · ${scored.total} parcels · ${label}`);
       setFilter("look");
+      setImportOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Research failed");
     } finally {
@@ -849,14 +860,18 @@ export default function AppPage() {
 
   async function onFile(file: File | null) {
     if (!file) return;
-    if (file.size > 1_000_000) {
-      setError("CSV file exceeds the 1 MB research limit.");
+    // The list is read and mapped in the browser; only 100 cleaned rows at a time go to research.
+    if (file.size > 5_000_000) {
+      setError("This file is over 5 MB. Export just the sale list from the county file and try again.");
       setStatus("Upload rejected");
       return;
     }
     const text = await file.text();
     setCsvText(text);
+    setCsvName(file.name);
     setStatus(`Loaded ${file.name}`);
+    setError(null);
+    setImportOpen(true);
   }
 
   async function exportCsv(format: "full" | "bid-sheet" | "filtered" = "full") {
@@ -1039,6 +1054,17 @@ export default function AppPage() {
           <button key={key} className={osModule === key ? styles.osNavActive : ""} onClick={() => setOsModule(key)}>{label}</button>
         ))}
       </nav>
+
+      {importOpen ? (
+        <ListImport
+          sourceText={csvText}
+          sourceName={csvName}
+          busy={loading}
+          error={error}
+          onCancel={() => setImportOpen(false)}
+          onResearch={(csv, label) => void runLiveResearch(csv, label)}
+        />
+      ) : null}
 
       {osModule === "auction" ? (
         <AuctionDay
@@ -1294,34 +1320,43 @@ export default function AppPage() {
           {sideTab === "research" ? (
             <>
               <h2>Run research</h2>
-              <p className="muted">Drop the county&apos;s own list — up to 100 parcels per run.</p>
+              <p className="muted">Drop the county&apos;s own list. You check the columns first; research runs 100 parcels at a time.</p>
 
               <label className={styles.dropZone}>
-                <span>Drop CSV here or browse</span>
+                <span>Drop the county list here or browse</span>
                 <input
                   type="file"
-                  accept=".csv,text/csv"
-                  onChange={(e) => void onFile(e.target.files?.[0] ?? null)}
+                  accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values"
+                  onChange={(e) => {
+                    const input = e.currentTarget;
+                    void onFile(input.files?.[0] ?? null).finally(() => {
+                      // Let the same file be chosen again after it is fixed.
+                      input.value = "";
+                    });
+                  }}
                 />
               </label>
 
               <div className="field">
-                <label>Or paste CSV</label>
+                <label>Or paste the list (CSV, or rows copied from Excel or a PDF table)</label>
                 <textarea
                   rows={7}
                   value={csvText}
-                  onChange={(e) => setCsvText(e.target.value)}
-                  placeholder="parcel_id,owner,address,assessed_fmv,cry_out_bid,tax_years,county,state"
+                  onChange={(e) => {
+                    setCsvText(e.target.value);
+                    setCsvName("Pasted list");
+                  }}
+                  placeholder="Parcel, owner, address, opening bid, value, tax years… with a header row"
                 />
               </div>
 
               <button
                 className="btn btn-primary"
                 style={{ width: "100%" }}
-                onClick={() => void runLiveResearch()}
+                onClick={reviewList}
                 disabled={loading}
               >
-                {loading ? "Working…" : "Research my list"}
+                {loading ? "Working…" : "Review columns & research"}
               </button>
             </>
           ) : null}
