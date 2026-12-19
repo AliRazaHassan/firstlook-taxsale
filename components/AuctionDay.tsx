@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  onBidSheet,
   AuctionSessionSchema,
   auctionResultsCsv,
   auctionSummary,
@@ -73,9 +74,9 @@ export function AuctionDay({
   }, [session]);
 
   const ordered = useMemo(() => [...properties].sort((a, b) => a.rank - b.rank), [properties]);
-  // Same rows as the bid sheet export, unless the user asks for every parcel.
+  // Same rows as the bid sheet export (parcels flagged "skip" left out), unless the user asks for every parcel.
   const bidList = useMemo(
-    () => (showAll ? ordered : ordered.filter((p) => p.lookAtFirst || p.score >= 70)),
+    () => (showAll ? ordered : ordered.filter(onBidSheet)),
     [ordered, showAll],
   );
   const summary = useMemo(() => auctionSummary(session, ordered), [session, ordered]);
@@ -227,6 +228,11 @@ export function AuctionDay({
                   ) : (
                     <span className="pill pill-warn" title={(p.maxBidReasons ?? []).join(" ")}>Provisional max</span>
                   )}{" "}
+                  {p.riskSummary?.verdict === "skip" ? (
+                    <><span className="pill pill-danger" title={(p.riskFlags ?? []).map((f) => f.title).join("\n")}>Risk: skip</span>{" "}</>
+                  ) : p.riskSummary?.verdict === "verify" ? (
+                    <><span className="pill pill-warn" title={(p.riskFlags ?? []).filter((f) => f.severity === "verify").map((f) => f.title).join("\n")}>Risk: verify {p.riskSummary.verify}</span>{" "}</>
+                  ) : null}
                   {onOpenParcel ? (
                     <button className="btn btn-ghost" style={{ minHeight: 0, padding: "0.2rem 0.5rem" }} onClick={() => onOpenParcel(p)}>
                       Details

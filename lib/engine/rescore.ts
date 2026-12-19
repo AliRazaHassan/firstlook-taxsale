@@ -9,6 +9,7 @@ import {
 } from "./score";
 import { attachMaxBids, type MaxBidDefaults } from "./maxBid";
 import { attachDealTruthScores } from "./truthScore";
+import { attachRiskFlags } from "./riskFlags";
 
 /** Re-rank already-researched parcels with a new buy box (no re-geocode). */
 export function rescoreExisting(
@@ -59,7 +60,7 @@ export function rescoreExisting(
     };
   });
 
-  const withBids = attachMaxBids(rescored, bidDefaults, valuationOverrides);
+  const withBids = attachRiskFlags(attachMaxBids(rescored, bidDefaults, valuationOverrides));
   return attachDealTruthScores(assignRanks(withBids, buyBox));
 }
 

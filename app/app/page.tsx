@@ -5,9 +5,11 @@ import Link from "next/link";
 import { BidGauge, FunnelChart, ScoreBars, SparkBars, WorkflowDiagram } from "@/components/Charts";
 import { AuctionDay } from "@/components/AuctionDay";
 import { ListImport } from "@/components/ListImport";
+import { RiskPanel, RiskPill } from "@/components/RiskPanel";
 import {
   DEFAULT_BUY_BOX,
   computeParcelBid,
+  onBidSheet,
   calculateDealAnalysis,
   calculateDealTruthScore,
   impactStats,
@@ -44,7 +46,7 @@ type ResearchResponse = {
   error?: string;
 };
 
-type FilterMode = "all" | "look" | "flagged" | "clean" | "headroom" | "overbid";
+type FilterMode = "all" | "look" | "flagged" | "clean" | "headroom" | "overbid" | "riskSkip" | "riskVerify";
 type SortMode = "rank" | "score" | "maxBid" | "cryOut" | "spread";
 type SideTab = "research" | "buybox" | "bid" | "watch";
 type OsModule = "taxsale" | "auction" | "property360" | "analyzer" | "comps" | "rehab" | "financing" | "diligence" | "pipeline" | "portfolio";
@@ -430,6 +432,8 @@ export default function AppPage() {
       clean: props.filter((p) => p.redFlags.length === 0).length,
       headroom: props.filter((p) => hasHeadroom(p, buyBox.minBidHeadroomPct)).length,
       overbid: props.filter(isOverbidRisk).length,
+      riskSkip: props.filter((p) => p.riskSummary?.verdict === "skip").length,
+      riskVerify: props.filter((p) => p.riskSummary?.verdict === "verify").length,
     };
   }, [data, buyBox.minBidHeadroomPct]);
 
@@ -443,6 +447,8 @@ export default function AppPage() {
       if (filter === "clean" && p.redFlags.length > 0) return false;
       if (filter === "headroom" && !hasHeadroom(p, buyBox.minBidHeadroomPct)) return false;
       if (filter === "overbid" && !isOverbidRisk(p)) return false;
+      if (filter === "riskSkip" && p.riskSummary?.verdict !== "skip") return false;
+      if (filter === "riskVerify" && p.riskSummary?.verdict !== "verify") return false;
       if (!q) return true;
       return (
         p.cleanAddress.toLowerCase().includes(q) ||
@@ -880,7 +886,7 @@ export default function AppPage() {
       format === "filtered"
         ? filtered
         : format === "bid-sheet"
-          ? data.properties.filter((p) => p.lookAtFirst || p.score >= 70)
+          ? data.properties.filter(onBidSheet)
           : data.properties;
     if (!properties.length) {
       setError("Nothing to export for this filter.");
@@ -1589,6 +1595,8 @@ export default function AppPage() {
                       ["clean", `No auto flags (${filterCounts.clean})`],
                       ["headroom", `Economic headroom (${filterCounts.headroom})`],
                       ["overbid", `Walk (${filterCounts.overbid})`],
+                      ["riskVerify", `Verify first (${filterCounts.riskVerify})`],
+                      ["riskSkip", `Skip (${filterCounts.riskSkip})`],
                     ] as const
                   ).map(([key, label]) => (
                     <button
@@ -1647,6 +1655,7 @@ export default function AppPage() {
                       <th>Cry-out</th>
                       <th>FMV</th>
                       <th>Economic ceiling</th>
+                      <th>Risk</th>
                       <th>Flags</th>
                     </tr>
                   </thead>
@@ -1675,6 +1684,9 @@ export default function AppPage() {
                         <td className="mono">
                           {money(p.maxBid)}
                           {p.maxBidStatus === "evidence-backed" ? <div className="pill pill-mint">Evidence</div> : <div className="pill pill-fog" title={(p.maxBidReasons ?? []).join(" ")}>Provisional</div>}
+                        </td>
+                        <td>
+                          <RiskPill property={p} />
                         </td>
                         <td>
                           {p.redFlags.length ? (
@@ -1725,6 +1737,8 @@ export default function AppPage() {
                 <h2>{selected.cleanAddress}</h2>
                 <p className="muted">{selected.matchedAddress ?? selected.owner}</p>
               </div>
+
+              <RiskPanel property={selected} />
 
               {selected.dealTruth ? (
                 <div className={styles.rulesBox} onContextMenu={(e) => openAiContext(e, "Deal Truth score", `${selected.dealTruth?.overall ?? "unknown"}/100`)} title="Right-click to ask AI">

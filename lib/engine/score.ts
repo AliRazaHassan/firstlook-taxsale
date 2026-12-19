@@ -181,6 +181,7 @@ export function assignRanks(rows: Omit<ScoredProperty, "rank" | "lookAtFirst">[]
     if (buyBox.maxCryOutBid > 0 && row.cry_out_bid > buyBox.maxCryOutBid) continue;
     if (buyBox.avoidLlcInvestorOwned && row.redFlags.some((f) => /investor owner/i.test(f))) continue;
     if (row.propertyType === "related_parcel") continue;
+    if (row.riskSummary?.verdict === "skip") continue;
     row.lookAtFirst = true;
     picks += 1;
   }
