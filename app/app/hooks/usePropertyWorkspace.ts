@@ -95,6 +95,9 @@ export function usePropertyWorkspace(selected: ScoredProperty | null, bidRef: Mu
           sqft: Math.max(0, Number(comp.sqft) || 0),
           distanceMiles: Math.max(0, Number(comp.distanceMiles) || 0),
           adjustment: Number(comp.adjustment) || 0,
+          ...(typeof comp.soldDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(comp.soldDate) ? { soldDate: comp.soldDate } : {}),
+          ...(comp.distanceUnknown === true ? { distanceUnknown: true } : {}),
+          ...(typeof comp.url === "string" && /^https?:\/\//.test(comp.url) ? { url: comp.url.slice(0, 500) } : {}),
         }))
       : defaultComps);
     setRehabItems((Object.keys(defaultRehab) as RehabKey[]).reduce((acc, key) => {

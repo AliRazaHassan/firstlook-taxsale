@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { COUNTY_RULES } from "../lib/engine/countyRules";
+import { compSourceNote, haversineMiles, importSoldComps, parseCompDate, DEFAULT_COMP_FILTERS } from "../lib/engine/compsImport";
+import { analyzeComps } from "../app/app/model";
 import { calculateDealAnalysis, calculateMaxBid, computeParcelBid, normalizeBuyBox, propertiesToBidSheet, propertiesToCsv, redemptionPremiumPct, rescoreExisting, resolveCountyRules, InputPropertySchema, ValuationOverridesSchema, type DealAnalysisInput, type ScoredProperty } from "../lib/engine";
 import { checkRateLimit, clientKey } from "../lib/rateLimit";
 import { assessorUrlFor, buildResearchLinks } from "../lib/engine/links";
@@ -827,6 +829,59 @@ async function run() {
   assert.equal(phone.getItem("firstlook-holdings-v1"), null, "the delete reaches the other device");
   // A different account in the same browser starts from scratch.
   assert.equal(loadSyncState(laptop, "other@example.com").cursor, 0);
+
+  // Sold comps import (Redfin "Download all" shape, with its disclaimer row)
+  {
+    assert.equal(parseCompDate("March-14-2026"), "2026-03-14");
+    assert.equal(parseCompDate("3/14/26"), "2026-03-14");
+    assert.equal(parseCompDate("2026-03-14T00:00"), "2026-03-14");
+    assert.equal(parseCompDate("soon"), null);
+    assert(Math.abs(haversineMiles({ lat: 33.5, lon: -84.35 }, { lat: 33.5145, lon: -84.35 }) - 1.0) < 0.01, "0.0145° of latitude is about a mile");
+    const subject = { lat: 33.5, lon: -84.35, sqft: 1500 };
+    const now = new Date("2026-12-19T00:00:00Z");
+    const redfin = [
+      'SALE TYPE,SOLD DATE,PROPERTY TYPE,ADDRESS,CITY,STATE OR PROVINCE,ZIP OR POSTAL CODE,PRICE,BEDS,BATHS,SQUARE FEET,LATITUDE,LONGITUDE,"URL (SEE https://www.redfin.com/buy-a-home/comparative-market-analysis FOR INFO ON PRICING)"',
+      '"In accordance with local MLS rules, some MLS listings are not included in the download"',
+      "PAST SALE,November-2-2026,Single Family Residential,10 Oak St,Jonesboro,GA,30236,\"$210,000\",3,2,1450,33.503,-84.351,https://www.redfin.com/a",
+      "PAST SALE,October-20-2026,Single Family Residential,12 Oak St,Jonesboro,GA,30236,225000,3,2,1600,33.505,-84.352,https://www.redfin.com/b",
+      "PAST SALE,July-1-2026,Single Family Residential,14 Oak St,Jonesboro,GA,30236,199000,3,1,1400,33.49,-84.36,",
+      "PAST SALE,May-5-2025,Single Family Residential,16 Oak St,Jonesboro,GA,30236,180000,3,2,1500,33.501,-84.35,",
+      "PAST SALE,December-1-2026,Single Family Residential,99 Far Rd,Stockbridge,GA,30281,400000,4,3,1550,33.6,-84.2,",
+      "PAST SALE,December-1-2026,Single Family Residential,7 Big Ln,Jonesboro,GA,30236,450000,5,4,3200,33.501,-84.351,",
+      "Active,,Single Family Residential,1 New St,Jonesboro,GA,30236,250000,3,2,1500,33.5,-84.35,",
+    ].join("\n");
+    const res = importSoldComps(redfin, subject, DEFAULT_COMP_FILTERS, now);
+    assert.deepEqual(res.problems, []);
+    assert.equal(res.candidates.length, 7, "the disclaimer row is skipped, every sale is read");
+    const picked = res.candidates.filter((c) => c.picked).map((c) => c.address.split(",")[0]);
+    assert.deepEqual(picked.sort(), ["10 Oak St", "12 Oak St", "14 Oak St"], "only close, recent, similar-size sales are picked");
+    const why = (addr: string) => res.candidates.find((c) => c.address.startsWith(addr))!.excluded.join("|");
+    assert.match(why("16 Oak St"), /over 12 months/);
+    assert.match(why("99 Far Rd"), /mi away/);
+    assert.match(why("7 Big Ln"), /size differs/);
+    assert.match(why("1 New St"), /not a closed sale/);
+    const best = res.candidates[0];
+    assert.equal(best.address, "10 Oak St, Jonesboro, 30236", "closest, newest sale ranks first");
+    assert.equal(best.price, 210000);
+    assert(best.distanceMiles! < 0.3);
+    assert.equal(best.url, "https://www.redfin.com/a");
+    assert.equal(compSourceNote(best, "redfin.csv"), "10 Oak St, Jonesboro, 30236 · sold 2026-11-02 · from redfin.csv");
+    // MLS-style headers, tab separated, no coordinates
+    const mls = "Street Address\tClose Price\tLiving Area\tClose Date\n5 Elm St\t205000\t1500\t11/15/2026\n";
+    const mlsRes = importSoldComps(mls, subject, DEFAULT_COMP_FILTERS, now);
+    assert.equal(mlsRes.candidates[0].price, 205000);
+    assert.equal(mlsRes.candidates[0].distanceMiles, null);
+    assert(mlsRes.notes.some((n) => /no latitude/.test(n)), "says distance was not measured");
+    assert.deepEqual(importSoldComps("Address,Beds\n1 A St,3\n", subject, DEFAULT_COMP_FILTERS, now).problems, ["No sold price column found.", "No square feet column found."]);
+    assert.throws(() => importSoldComps("   ", subject));
+    // A comp with an unmeasured distance keeps the ARV at low confidence
+    const base = { address: "1 Real St, City", salePrice: 200000, sqft: 1500, distanceMiles: 0.4, adjustment: 0 };
+    const good = analyzeComps([{ id: 1, ...base }, { id: 2, ...base, salePrice: 210000 }, { id: 3, ...base, salePrice: 205000 }], 1500);
+    assert.equal(good.confidence, "medium");
+    const unmeasured = analyzeComps([{ id: 1, ...base }, { id: 2, ...base, salePrice: 210000 }, { id: 3, ...base, distanceMiles: 0, distanceUnknown: true }], 1500);
+    assert.equal(unmeasured.confidence, "low", "an unmeasured distance blocks medium confidence");
+    assert(unmeasured.qualityWarnings.some((w) => /without a measured distance/.test(w)));
+  }
 
   console.log("FirstLook QA: all deterministic regression checks passed.");
 }

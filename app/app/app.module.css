@@ -542,6 +542,7 @@
 .commandGrid>.panel{padding:1rem}
 .spanTwo{grid-column:1/-1}
 .sectionTitle{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.8rem}
+@media (max-width:640px){.sectionTitle{flex-wrap:wrap;align-items:flex-start}.sectionTitle>div:last-child{flex-wrap:wrap}}
 .sectionTitle h3{font-family:var(--font-display),"Space Grotesk",system-ui,sans-serif;margin:.15rem 0 0;font-size:1.05rem}
 .eyebrow{text-transform:none;letter-spacing:0;color:#667085;font-size:.62rem;font-weight:800}
 .readiness{font-family:var(--font-display),"Space Grotesk",system-ui,sans-serif;color:#047857;font-size:1.15rem}
