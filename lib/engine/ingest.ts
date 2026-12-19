@@ -1,5 +1,12 @@
 import { parse } from "csv-parse/sync";
 import { InputPropertySchema, type InputProperty } from "./types";
+import { parseMoney } from "./importList";
+
+/** Accept "$12,345.67" style amounts; leave anything else for the schema to reject. */
+function amount(raw: string): string {
+  const value = parseMoney(raw);
+  return value == null ? raw : String(value);
+}
 
 export function cleanStreetAddress(address: string): string {
   return address
@@ -30,8 +37,8 @@ export function parseTaxSaleCsv(text: string): InputProperty[] {
       owner: normalized.owner ?? normalized.name ?? "",
       address: normalized.address ?? normalized.property_location ?? "",
       tax_years: (normalized.tax_years ?? normalized.years ?? "").replace(/,/g, "|"),
-      assessed_fmv: normalized.assessed_fmv ?? normalized.fmv ?? normalized.fair_market_value ?? "0",
-      cry_out_bid: normalized.cry_out_bid ?? normalized.bid ?? normalized.amount_due ?? "0",
+      assessed_fmv: amount(normalized.assessed_fmv ?? normalized.fmv ?? normalized.fair_market_value ?? "0"),
+      cry_out_bid: amount(normalized.cry_out_bid ?? normalized.bid ?? normalized.amount_due ?? "0"),
       property_type_hint: normalized.property_type_hint ?? normalized.type ?? "unknown",
       county: normalized.county ?? "",
       state: normalized.state ?? "",
