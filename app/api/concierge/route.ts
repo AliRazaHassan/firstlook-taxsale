@@ -10,9 +10,9 @@ const Body = z.object({
     role: z.enum(["user","assistant"]),
     text: z.string().trim().min(1).max(2000),
   })).max(8).optional(),
-  property: z.record(z.unknown()).optional(),
-  diligence: z.record(z.unknown()).nullable().optional(),
-  analysis: z.record(z.unknown()).optional(),
+  property: z.record(z.string(), z.unknown()).optional(),
+  diligence: z.record(z.string(), z.unknown()).nullable().optional(),
+  analysis: z.record(z.string(), z.unknown()).optional(),
   portfolio: z.object({
     total: z.number().optional(),
     lookFirstCount: z.number().optional(),
