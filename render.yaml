@@ -21,3 +21,15 @@ services:
         sync: false
       - key: ALERTS_CRON_SECRET
         sync: false
+      # Copilot (optional). Without a key the Copilot answers from built-in rules.
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_CONCIERGE_MODEL
+        sync: false
+      # Shown on /terms, /privacy and the footer. Until set, those pages say they are a draft.
+      - key: LEGAL_COMPANY_NAME
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: LEGAL_GOVERNING_LAW
+        sync: false

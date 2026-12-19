@@ -1,0 +1,106 @@
+.page {
+  min-height: 100vh;
+  background: var(--paper);
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  width: min(760px, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: 1.25rem 0;
+}
+
+.brand {
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.top nav {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.9rem;
+}
+
+.top nav a {
+  color: var(--ink-soft);
+}
+
+.doc {
+  width: min(760px, calc(100% - 2rem));
+  margin: 0 auto 4rem;
+  padding: 2rem clamp(1.25rem, 4vw, 2.5rem);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+
+.doc h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 4vw, 2rem);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.doc h2 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.1rem;
+  color: var(--ink);
+}
+
+.doc ul {
+  padding-left: 1.2rem;
+}
+
+.doc li {
+  margin: 0.3rem 0;
+}
+
+.doc a {
+  color: var(--accent);
+}
+
+.meta {
+  margin: 0.25rem 0 1.5rem;
+  font-size: 0.85rem;
+  color: var(--fog);
+}
+
+.draft {
+  margin: 0 0 1.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: #fff7e6;
+  border: 1px solid #f4d9a6;
+  color: #7a4a00;
+  font-size: 0.88rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  margin: 0.5rem 0;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.5rem 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.table th {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}

@@ -688,6 +688,22 @@
   border-top: 1px solid #e6e8ec;
 }
 
+.footerRight {
+  display: grid;
+  justify-items: end;
+  gap: 0.6rem;
+}
+
+.footerLinks {
+  display: flex;
+  gap: 1.1rem;
+  font-size: 0.85rem;
+}
+
+.footerLinks a {
+  color: #475569;
+}
+
 .footer p {
   margin: 0;
   max-width: 36rem;
@@ -753,6 +769,14 @@
   .footer {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .footerRight {
+    justify-items: start;
+  }
+
+  .footerRight p {
+    text-align: left;
   }
   .footer p {
     text-align: left;

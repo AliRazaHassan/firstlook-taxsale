@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { COUNTY_RULES } from "../lib/engine/countyRules";
+import { legalConfig } from "../lib/legal";
 import { compSourceNote, haversineMiles, importSoldComps, parseCompDate, DEFAULT_COMP_FILTERS } from "../lib/engine/compsImport";
 import { analyzeComps } from "../app/app/model";
 import { calculateDealAnalysis, calculateMaxBid, computeParcelBid, normalizeBuyBox, propertiesToBidSheet, propertiesToCsv, redemptionPremiumPct, rescoreExisting, resolveCountyRules, InputPropertySchema, ValuationOverridesSchema, type DealAnalysisInput, type ScoredProperty } from "../lib/engine";
@@ -881,6 +882,19 @@ async function run() {
     const unmeasured = analyzeComps([{ id: 1, ...base }, { id: 2, ...base, salePrice: 210000 }, { id: 3, ...base, distanceMiles: 0, distanceUnknown: true }], 1500);
     assert.equal(unmeasured.confidence, "low", "an unmeasured distance blocks medium confidence");
     assert(unmeasured.qualityWarnings.some((w) => /without a measured distance/.test(w)));
+  }
+
+  // Legal pages: placeholders until the operator fills them in
+  {
+    const saved = { ...process.env };
+    delete process.env.LEGAL_COMPANY_NAME; delete process.env.SUPPORT_EMAIL; delete process.env.LEGAL_GOVERNING_LAW;
+    assert.equal(legalConfig().placeholder, true);
+    assert.equal(legalConfig().supportEmail, null);
+    Object.assign(process.env, { LEGAL_COMPANY_NAME: "Acme LLC", SUPPORT_EMAIL: "not an email", LEGAL_GOVERNING_LAW: "Georgia" });
+    assert.equal(legalConfig().placeholder, true, "an invalid support email keeps the draft note");
+    process.env.SUPPORT_EMAIL = "help@acme.example";
+    assert.deepEqual(legalConfig(), { company: "Acme LLC", supportEmail: "help@acme.example", governingLaw: "Georgia", placeholder: false });
+    for (const k of ["LEGAL_COMPANY_NAME", "SUPPORT_EMAIL", "LEGAL_GOVERNING_LAW"]) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   }
 
   console.log("FirstLook QA: all deterministic regression checks passed.");
