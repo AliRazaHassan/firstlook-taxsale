@@ -1,4 +1,4 @@
-import type { BuyBox, ScoredProperty } from "./types";
+import type { BuyBox, ScoredProperty, ValuationOverrides } from "./types";
 import {
   assignRanks,
   buildNotes,
@@ -15,6 +15,7 @@ export function rescoreExisting(
   properties: ScoredProperty[],
   buyBox: BuyBox,
   bidDefaults?: MaxBidDefaults,
+  valuationOverrides?: ValuationOverrides,
 ): ScoredProperty[] {
   const rescored = properties.map((p) => {
     const propertyType = classifyPropertyType(p, buyBox);
@@ -58,7 +59,7 @@ export function rescoreExisting(
     };
   });
 
-  const withBids = attachMaxBids(rescored, bidDefaults);
+  const withBids = attachMaxBids(rescored, bidDefaults, valuationOverrides);
   return attachDealTruthScores(assignRanks(withBids, buyBox));
 }
 

@@ -12,6 +12,29 @@ export type CountyRules = {
   diligenceExtras: string[];
   overbidWarning: string;
   sourcesNote: string;
+  /** Post-sale redemption terms used by the max-bid model. null = not loaded for this jurisdiction. */
+  redemption: RedemptionTerms | null;
+};
+
+/**
+ * Planning figures for the max-bid model. They come from the cited statutes as generally
+ * understood and are NOT verified for any specific sale: confirm current law and sale terms.
+ */
+export type RedemptionTerms = {
+  /** Can the former owner redeem after the auction? */
+  postSaleRedemption: boolean;
+  /** Months the investor should expect to wait before acting on title (0 if no post-sale redemption). */
+  periodMonths: number;
+  /** Premium the redeeming owner pays, as a fraction of the amount bid, for redemption in the first year. */
+  premiumFirstYearPct: number;
+  /** Extra premium for each further year (or part of one). */
+  premiumAdditionalYearPct: number;
+  /** Months after the redemption period to clear title (barment notice, quiet title) before rehab/resale. */
+  clearTitleMonths: number;
+  /** Typical legal cost of clearing title, used as a floor for the title/legal reserve. */
+  clearTitleCost: number;
+  /** Where the figures come from. */
+  basis: string;
 };
 
 export const COUNTY_RULES: CountyRules[] = [
@@ -29,6 +52,15 @@ export const COUNTY_RULES: CountyRules[] = [
     diligenceExtras: ["Match parcel ID to qPublic legal description", "Check bankruptcy PACER for owner name", "Drive-by or street-view for occupancy / condition", "Confirm sale not paid/withdrawn day-of"],
     overbidWarning: "Auction adrenaline causes overbids. Lock max bid before the sale and walk when you hit it.",
     sourcesNote: "Verify on Clayton County Tax Commissioner / Sheriff tax-sale page before bidding.",
+    redemption: {
+      postSaleRedemption: true,
+      periodMonths: 12,
+      premiumFirstYearPct: 0.2,
+      premiumAdditionalYearPct: 0.1,
+      clearTitleMonths: 6,
+      clearTitleCost: 3500,
+      basis: "O.C.G.A. § 48-4-40 to § 48-4-42 (redemption and premium: 20% of the amount paid for the first year or part of one, 10% for each year after); § 48-4-45 to § 48-4-46 (barment notice after 12 months). Clear-title months and cost are planning assumptions for barment plus quiet title.",
+    },
   },
   {
     id: "fl-generic", state: "FL", county: "Statewide pattern", saleType: "hybrid",
@@ -39,6 +71,15 @@ export const COUNTY_RULES: CountyRules[] = [
     diligenceExtras: ["Confirm certificate vs deed sale type", "Check FloridaClerk / county auction portal status", "Flood zone + insurance feasibility", "Quiet title budget if exit needs marketable title"],
     overbidWarning: "Florida deeds can look cheap until quiet title + surviving liens are priced in.",
     sourcesNote: "Generic state pattern only. Confirm on the specific county tax collector / clerk auction site.",
+    redemption: {
+      postSaleRedemption: false,
+      periodMonths: 0,
+      premiumFirstYearPct: 0,
+      premiumAdditionalYearPct: 0,
+      clearTitleMonths: 6,
+      clearTitleCost: 3000,
+      basis: "Fla. Stat. § 197.472 (redemption ends when the tax deed is issued, so a deed buyer faces no post-sale redemption). Quiet title is often needed for insurable title; its months and cost are planning assumptions.",
+    },
   },
   {
     id: "tx-generic", state: "TX", county: "Statewide pattern", saleType: "tax_deed",
@@ -49,6 +90,15 @@ export const COUNTY_RULES: CountyRules[] = [
     diligenceExtras: ["Confirm redemption class and current statutory period", "Do not major-renovate until redemption/title risk is understood", "Verify legal description vs appraisal district", "Check for multiple tracts bundled under one judgment"],
     overbidWarning: "Ignoring redemption/title risk can tie up capital and change the economics of a deal.",
     sourcesNote: "Generic state pattern only. Confirm with the county appraisal district, taxing authority, sheriff/constable posting, and counsel as appropriate.",
+    redemption: {
+      postSaleRedemption: true,
+      periodMonths: 24,
+      premiumFirstYearPct: 0.25,
+      premiumAdditionalYearPct: 0.25,
+      clearTitleMonths: 3,
+      clearTitleCost: 2000,
+      basis: "Tex. Tax Code § 34.21 (2-year redemption for homestead or agricultural land, 180 days otherwise; premium 25% in the first year, 50% in the second). Homestead status is not in the sale list, so the model assumes the longer 2-year period until you verify otherwise.",
+    },
   },
 ];
 
@@ -75,5 +125,6 @@ export function resolveCountyRules(state?: string, county?: string): CountyRules
     diligenceExtras: ["Verify sale type and redemption rules", "Verify payment/deposit deadlines", "Verify title and surviving liens", "Verify parcel/legal description against official records"],
     overbidWarning: "Do not bid from generic assumptions. Lock a max bid only after jurisdiction-specific costs and risks are verified.",
     sourcesNote: "No jurisdiction-specific source pack is loaded. Use the official county/taxing authority sale notice and qualified legal/title guidance.",
+    redemption: null,
   };
 }

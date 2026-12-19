@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { calculateDealAnalysis, calculateMaxBid, normalizeBuyBox, propertiesToCsv, rescoreExisting, InputPropertySchema, type DealAnalysisInput, type ScoredProperty } from "../lib/engine";
+import { calculateDealAnalysis, calculateMaxBid, computeParcelBid, normalizeBuyBox, propertiesToBidSheet, propertiesToCsv, redemptionPremiumPct, rescoreExisting, resolveCountyRules, InputPropertySchema, ValuationOverridesSchema, type DealAnalysisInput, type ScoredProperty } from "../lib/engine";
 import { checkRateLimit } from "../lib/rateLimit";
 
 function synthetic(overrides: Partial<ScoredProperty>): ScoredProperty {
@@ -196,7 +196,7 @@ function run() {
 
   const overbidBox = normalizeBuyBox({ minLookFirstScore: 0, minEquitySpread: -1, maxCryOutBid: 0, maxLookFirst: 5, minBidHeadroomPct: 0.15 });
   const nearCeilingRows = rescoreExisting([
-    synthetic({ parcel_id: "NEAR-CEILING", assessed_fmv: 100000, tractMedianHomeValue: 220000, cry_out_bid: 90000 }),
+    synthetic({ parcel_id: "NEAR-CEILING", assessed_fmv: 100000, tractMedianHomeValue: 260000, cry_out_bid: 90000 }),
   ], overbidBox, { rehab: 25000, desiredProfitPct: 0.15 });
   assert.equal(nearCeilingRows[0]?.lookAtFirst, false, "a deal without the required bid headroom must never be Look First");
   assert((nearCeilingRows[0]?.maxBid ?? 0) > 90000, "fixture should prove this case is below max bid but still too close to the ceiling");
@@ -286,6 +286,61 @@ function run() {
       if (strategy === "brrrr") assert(out.cashBackFromRefi <= out.refiNet + 0.01, `scenario ${i} BRRRR cash back cannot exceed net refi proceeds`);
     }
   }
+
+  // --- Valuation evidence + redemption-aware max bid ---
+  const gaTerms = resolveCountyRules("GA", "Clayton").redemption;
+  assert(gaTerms && gaTerms.postSaleRedemption, "Clayton GA rule pack must carry post-sale redemption terms");
+  assert.equal(redemptionPremiumPct(gaTerms, 1), 0.2, "GA premium in the first year should be 20%");
+  assert.equal(redemptionPremiumPct(gaTerms, 12), 0.2, "month 12 is still the first year");
+  assert(Math.abs(redemptionPremiumPct(gaTerms, 13) - 0.3) < 1e-9, "GA premium in year two should add 10%");
+  assert.equal(resolveCountyRules("ZZ", "Nowhere").redemption, null, "unknown jurisdictions must not inherit redemption terms");
+  assert.equal(resolveCountyRules("FL", "Any").redemption?.postSaleRedemption, false, "Florida deed buyers face no post-sale redemption");
+
+  const bidRow = { parcel_id: "BID-1", state: "GA", county: "Clayton", estimatedMarketMid: 200000, assessed_fmv: 200000, cry_out_bid: 20000 };
+  const bidDefaults = { rehab: 25000, holdingMonths: 4, monthlyHolding: 500, desiredProfitPct: 0.15 };
+  const gaBid = computeParcelBid(bidRow, bidDefaults);
+  const unknownBid = computeParcelBid({ ...bidRow, state: "ZZ", county: "Nowhere" }, bidDefaults);
+  assert.equal(gaBid.valuationBasis.holdingMonths, 12 + 6 + 4, "GA holding must include redemption period + clearing title + resale months");
+  assert(gaBid.maxBid < unknownBid.maxBid, "carrying through a redemption period must lower the max bid");
+  assert.equal(gaBid.result.breakdown.titleLegal, gaTerms.clearTitleCost, "clear-title cost is a floor for the title/legal reserve");
+  assert.equal(computeParcelBid(bidRow, { ...bidDefaults, titleLegal: 9000 }).result.breakdown.titleLegal, 9000, "a larger user title reserve is not double counted");
+  assert.equal(gaBid.maxBidStatus, "provisional", "modeled ARV + default rehab must stay provisional");
+  assert.equal(gaBid.maxBidReasons.length, 2, "provisional reasons should name the modeled ARV and default rehab");
+  assert.equal(gaBid.redemptionOutlook.redeemedProfitAtMaxBid, Math.round(gaBid.maxBid * 0.2), "redeemed outcome = first-year premium on the bid");
+  assert(unknownBid.maxBidReasons.some((r) => /No redemption rules/.test(r)), "unknown county must say the redemption wait is not modeled");
+
+  const evidenced = computeParcelBid(bidRow, bidDefaults, { arv: 240000, arvSource: "comps", arvConfidence: "medium", rehab: 40000, rehabSource: "itemized" });
+  assert.equal(evidenced.maxBidStatus, "evidence-backed", "medium-confidence comps + itemized rehab in a known county is evidence-backed");
+  assert.deepEqual(evidenced.maxBidReasons, []);
+  assert.equal(evidenced.valuationBasis.arv, 240000);
+  assert.equal(evidenced.valuationBasis.rehab, 40000);
+  const weakComps = computeParcelBid(bidRow, bidDefaults, { arv: 240000, arvSource: "comps", arvConfidence: "low", rehab: 40000, rehabSource: "itemized" });
+  assert.equal(weakComps.maxBidStatus, "provisional", "comps that failed the quality checks must not back the max bid");
+  const zeroRehab = computeParcelBid(bidRow, bidDefaults, { rehab: 0, rehabSource: "manual" });
+  assert.equal(zeroRehab.valuationBasis.rehab, 0, "an explicit $0 rehab is a valid user entry");
+  const badArv = computeParcelBid(bidRow, bidDefaults, { arv: 0, arvSource: "manual" });
+  assert.equal(badArv.valuationBasis.arvSource, "modeled", "a zero ARV override must fall back to the modeled ARV");
+
+  const overrideRows = rescoreExisting(
+    [synthetic({ parcel_id: "OVR" }), synthetic({ parcel_id: "PLAIN" })],
+    normalizeBuyBox({}),
+    { rehab: 25000 },
+    { OVR: { arv: 260000, arvSource: "manual", rehab: 30000, rehabSource: "itemized" } },
+  );
+  const ovr = overrideRows.find((p) => p.parcel_id === "OVR");
+  const plain = overrideRows.find((p) => p.parcel_id === "PLAIN");
+  assert.equal(ovr?.maxBidStatus, "evidence-backed", "rescore must apply per-parcel overrides");
+  assert.equal(plain?.maxBidStatus, "provisional", "overrides must not leak to other parcels");
+  assert.equal(ovr?.dealTruth?.confidence, "high", "evidence-backed max bid with a matched geocode earns high confidence");
+  assert(Number(ovr?.dealTruth?.valuation) > Number(plain?.dealTruth?.valuation), "evidenced ARV must raise the valuation score");
+  assert(ovr?.dealTruth?.reasons.every((r) => !/comparable sales/.test(r)), "evidenced ARV must drop the comps reason");
+
+  assert.equal(ValuationOverridesSchema.safeParse({ A: { arv: -5 } }).success, false, "negative ARV overrides must be rejected");
+  assert.equal(ValuationOverridesSchema.safeParse({ A: { arvSource: "guess" } }).success, false, "unknown ARV sources must be rejected");
+
+  const sheet = propertiesToBidSheet(overrideRows);
+  assert(sheet.split("\n")[0].includes("max_bid_status"), "bid sheet must show whether each max bid is provisional");
+  assert(sheet.includes("evidence-backed") && sheet.includes("provisional"), "bid sheet rows must carry the max bid status");
 
   const req = new Request("https://firstlook.local/test", { headers: { "x-forwarded-for": "203.0.113.9" } });
   assert.equal(checkRateLimit(req, "qa-rate", 2, 60000).ok, true, "first request should pass rate limit");

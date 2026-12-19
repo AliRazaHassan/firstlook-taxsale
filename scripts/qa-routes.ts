@@ -96,6 +96,23 @@ async function run() {
   const rescored = await jsonBody<{ properties: ScoredProperty[]; lookFirstCount: number }>(normalRescore);
   assert(rescored.lookFirstCount <= 3, "rescore must obey maxLookFirst");
 
+  // Rescore route: per-parcel valuation overrides are applied and validated.
+  const overrideTarget = demo.properties[0];
+  const overrideRes = await rescorePOST(jsonRequest("https://qa.local/api/rescore", {
+    properties: demo.properties.slice(0, 3),
+    valuationOverrides: { [overrideTarget.parcel_id]: { arv: 300000, arvSource: "manual", rehab: 20000, rehabSource: "itemized" } },
+  }));
+  assert.equal(overrideRes.status, 200, "rescore with valid valuation overrides should succeed");
+  const overridden = await jsonBody<{ properties: ScoredProperty[] }>(overrideRes);
+  const target = overridden.properties.find((p) => p.parcel_id === overrideTarget.parcel_id);
+  assert.equal(target?.valuationBasis?.arv, 300000, "rescore route must apply the ARV override");
+  assert.equal(target?.valuationBasis?.rehabSource, "itemized", "rescore route must apply the rehab override");
+  const badOverrideRes = await rescorePOST(jsonRequest("https://qa.local/api/rescore", {
+    properties: demo.properties.slice(0, 3),
+    valuationOverrides: { [overrideTarget.parcel_id]: { arv: -1 } },
+  }));
+  assert.equal(badOverrideRes.status, 400, "negative ARV overrides must be rejected by the route");
+
   const hundred = Array.from({ length: 100 }, (_, i) => ({ ...demo.properties[0], parcel_id: `R-${i}` }));
   const hundredRes = await rescorePOST(jsonRequest("https://qa.local/api/rescore", { properties: hundred }));
   assert.equal(hundredRes.status, 200, "100 properties should be accepted");

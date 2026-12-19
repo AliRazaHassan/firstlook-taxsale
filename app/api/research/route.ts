@@ -8,6 +8,7 @@ import {
   parseTaxSaleCsv,
   researchProperties,
   rescoreExisting,
+  ValuationOverridesSchema,
 } from "@/lib/engine";
 
 export const runtime = "nodejs";
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
         auctionFees?: number;
         redemptionCarry?: number;
       };
+      valuationOverrides?: unknown;
     };
 
     if (!body.csv?.trim()) {
@@ -58,9 +60,11 @@ export async function POST(request: Request) {
 
     const buyBox = BuyBoxSchema.parse(normalizeBuyBox(body.buyBox ?? DEFAULT_BUY_BOX));
 
+    const valuationOverrides = ValuationOverridesSchema.parse(body.valuationOverrides ?? {});
+
     let results = await researchProperties(properties, buyBox);
-    if (body.bidDefaults) {
-      results = rescoreExisting(results, buyBox, body.bidDefaults);
+    if (body.bidDefaults || Object.keys(valuationOverrides).length) {
+      results = rescoreExisting(results, buyBox, body.bidDefaults, valuationOverrides);
     }
     const impact = impactStats(results);
 

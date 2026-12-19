@@ -3,14 +3,15 @@ export type { DealAnalysisInput, DealStrategy } from "./dealAnalysis";
 export { DEFAULT_BUY_BOX, normalizeBuyBox } from "./buyBox";
 export { parseTaxSaleCsv, cleanStreetAddress } from "./ingest";
 export { researchProperties } from "./research";
-export { calculateMaxBid, attachMaxBids } from "./maxBid";
+export { calculateMaxBid, attachMaxBids, computeParcelBid, redemptionPremiumPct } from "./maxBid";
+export type { ParcelBid } from "./maxBid";
 export { calculateDealTruthScore, attachDealTruthScores } from "./truthScore";
 export type { DealTruthScore } from "./truthScore";
 export type { MaxBidDefaults } from "./maxBid";
 export { propertiesToCsv, propertiesToBidSheet, CSV_TEMPLATE } from "./exportCsv";
 export { rescoreExisting, impactStats } from "./rescore";
 export { COUNTY_RULES, resolveCountyRules } from "./countyRules";
-export type { CountyRules } from "./countyRules";
+export type { CountyRules, RedemptionTerms } from "./countyRules";
 export {
   buildDiligenceChecklist,
   valuationConfidence,
@@ -22,5 +23,10 @@ export type {
   ScoredProperty,
   MaxBidInput,
   MaxBidResult,
+  MaxBidStatus,
+  ValuationBasis,
+  RedemptionOutlook,
+  ValuationOverride,
+  ValuationOverrides,
 } from "./types";
-export { BuyBoxSchema, InputPropertySchema } from "./types";
+export { BuyBoxSchema, InputPropertySchema, ValuationOverrideSchema, ValuationOverridesSchema } from "./types";
