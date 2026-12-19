@@ -11,7 +11,7 @@ export type DealTruthScore = {
   titleLegal: number;
   auctionSafety: number;
   liquidity: number;
-  confidence: "low" | "medium";
+  confidence: "low" | "medium" | "high";
   reasons: string[];
 };
 
@@ -28,15 +28,25 @@ export function calculateDealTruthScore(property: ScoredProperty): DealTruthScor
     45 + property.equitySpread * 55 + (headroom > 0 ? Math.min(25, headroom * 35) : -30),
   );
 
+  // A user-entered ARV, or one from a comp set that passed the quality checks, is property-level
+  // evidence. Without it the ARV is only modeled context, so valuation stays capped.
+  const arvSource = property.valuationBasis?.arvSource ?? "modeled";
+  const compsFailedChecks = (property.maxBidReasons ?? []).some((r) => /comp quality/i.test(r));
+  const arvEvidenced = arvSource === "manual" || (arvSource === "comps" && !compsFailedChecks);
+
   let valuation = property.geocodeStatus === "matched" ? 55 : 30;
   if (property.tractMedianHomeValue != null) valuation += 15;
   if (property.assessed_fmv > 0) valuation += 10;
-  valuation = clamp(valuation);
-  if (valuation < 70) reasons.push("Valuation needs property-level comparable sales.");
+  valuation = clamp(arvEvidenced ? Math.max(valuation, 85) : Math.min(valuation, 65));
+  if (!arvEvidenced) reasons.push("Valuation needs property-level comparable sales.");
 
   let titleLegal = 55;
   if (property.redFlags.some((f) => /entity|related parcel/i.test(f))) titleLegal -= 12;
   if (property.redFlags.some((f) => /incomplete street/i.test(f))) titleLegal -= 10;
+  if (property.redemptionOutlook && !property.redemptionOutlook.termsKnown) {
+    titleLegal -= 10;
+    reasons.push("No redemption rules are loaded for this county.");
+  }
   titleLegal = clamp(titleLegal);
   reasons.push("Title, surviving liens, redemption and occupancy still require verification.");
 
@@ -56,8 +66,12 @@ export function calculateDealTruthScore(property: ScoredProperty): DealTruthScor
   const overall = clamp(
     opportunity * 0.3 + valuation * 0.2 + titleLegal * 0.2 + auctionSafety * 0.2 + liquidity * 0.1,
   );
-  const confidence: "low" | "medium" =
-    property.geocodeStatus === "matched" && property.tractMedianHomeValue != null && property.assessed_fmv > 0 ? "medium" : "low";
+  const confidence: DealTruthScore["confidence"] =
+    arvEvidenced && property.maxBidStatus === "evidence-backed" && property.geocodeStatus === "matched"
+      ? "high"
+      : property.geocodeStatus === "matched" && property.tractMedianHomeValue != null && property.assessed_fmv > 0
+        ? "medium"
+        : "low";
 
   return { overall, opportunity, valuation, titleLegal, auctionSafety, liquidity, confidence, reasons };
 }

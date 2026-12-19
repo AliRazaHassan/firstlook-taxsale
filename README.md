@@ -38,6 +38,8 @@ FirstLook automates: rank → walk-away max bid → county rules → diligence c
 - Research-session persistence API
 - Fail-safe jurisdiction rules: unknown counties never inherit another state's rule pack
 - Evidence-aware valuation confidence (ACS tract data is not treated as property comps)
+- Per-parcel evidence for the max bid: apply a comp ARV and an itemized rehab from the workspaces; every max bid is marked **provisional** until both come from your evidence and the county's redemption terms are loaded
+- Redemption-aware max bid: it assumes the owner does not redeem, so it carries the county's redemption period and time to clear title (GA Clayton, FL and TX patterns); the first-year redemption premium is shown as the other outcome. These figures are planning assumptions from the cited statutes and must be verified
 
 ## Run
 

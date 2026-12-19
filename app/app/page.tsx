@@ -5,14 +5,17 @@ import Link from "next/link";
 import { BidGauge, FunnelChart, ScoreBars, SparkBars, WorkflowDiagram } from "@/components/Charts";
 import {
   DEFAULT_BUY_BOX,
-  calculateMaxBid,
+  computeParcelBid,
   calculateDealAnalysis,
   calculateDealTruthScore,
   impactStats,
   normalizeBuyBox,
   rescoreExisting,
+  ValuationOverridesSchema,
   type BuyBox,
   type ScoredProperty,
+  type ValuationOverride,
+  type ValuationOverrides,
 } from "@/lib/engine";
 import { money, pct } from "@/lib/format";
 import styles from "./app.module.css";
@@ -111,6 +114,7 @@ type BidDefaults = {
 
 const BUY_BOX_KEY = "firstlook-buy-box-v3";
 const BID_KEY = "firstlook-bid-defaults-v3";
+const VALUATION_KEY = "firstlook-valuation-overrides-v1";
 
 const DEFAULT_BID_DEFAULTS: BidDefaults = {
   rehab: 25000,
@@ -172,6 +176,20 @@ function loadBidDefaults(): BidDefaults {
   }
 }
 
+function loadValuationOverrides(): ValuationOverrides {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(VALUATION_KEY);
+    const parsed = ValuationOverridesSchema.safeParse(raw ? JSON.parse(raw) : {});
+    return parsed.success ? parsed.data : {};
+  } catch {
+    return {};
+  }
+}
+
+const ARV_SOURCE_LABEL: Record<string, string> = { modeled: "Modeled", comps: "Sold comps", manual: "Entered by you" };
+const REHAB_SOURCE_LABEL: Record<string, string> = { default: "Flat default", itemized: "Itemized", manual: "Entered by you" };
+
 function hasHeadroom(p: ScoredProperty, minHeadroomPct = 0.15): boolean {
   return p.maxBid != null && p.maxBid > 0 && (p.maxBid - p.cry_out_bid) / p.maxBid >= minHeadroomPct;
 }
@@ -208,6 +226,7 @@ export default function AppPage() {
   const [sideTab, setSideTab] = useState<SideTab>("research");
   const [buyBox, setBuyBox] = useState<BuyBox>(loadBuyBox);
   const [bidDefaults, setBidDefaults] = useState<BidDefaults>(loadBidDefaults);
+  const [valuationOverrides, setValuationOverrides] = useState<ValuationOverrides>(loadValuationOverrides);
   const [diligence, setDiligence] = useState<DiligencePayload | null>(null);
   const [watchEmail, setWatchEmail] = useState("");
   const [watchCounty, setWatchCounty] = useState("Clayton");
@@ -240,8 +259,10 @@ export default function AppPage() {
 
   const buyBoxRef = useRef(buyBox);
   const bidRef = useRef(bidDefaults);
+  const overridesRef = useRef(valuationOverrides);
   buyBoxRef.current = buyBox;
   bidRef.current = bidDefaults;
+  overridesRef.current = valuationOverrides;
 
   const bidPayload = useMemo(() => {
     const b = normalizeBidDefaults(bidDefaults);
@@ -287,7 +308,7 @@ export default function AppPage() {
         evictionPossession: bid.evictionPossession,
         auctionFees: bid.auctionFees,
         redemptionCarry: bid.redemptionCarry,
-      });
+      }, overridesRef.current);
       const impact = impactStats(next);
       return {
         mode,
@@ -345,6 +366,14 @@ export default function AppPage() {
   useEffect(() => {
     localStorage.setItem(BID_KEY, JSON.stringify(bidDefaults));
   }, [bidDefaults]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VALUATION_KEY, JSON.stringify(valuationOverrides));
+    } catch {
+      // Storage can be unavailable or full; overrides still apply for this visit.
+    }
+  }, [valuationOverrides]);
 
   useEffect(() => {
     if (!selected) {
@@ -574,6 +603,11 @@ export default function AppPage() {
   }, [manualComps, subjectSqft]);
 
   const rehabTotal = useMemo(() => Object.values(rehabItems).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0), [rehabItems]);
+  // The workspace starts with the flat default parked in "Permits + other", so that alone is not an itemized budget.
+  const rehabIsItemized = useMemo(
+    () => rehabTotal === 0 || (Object.keys(rehabItems) as RehabKey[]).some((key) => key !== "permitsOther" && rehabItems[key] > 0),
+    [rehabItems, rehabTotal],
+  );
 
   useEffect(() => {
     if (!selected?.parcel_id) return;
@@ -739,25 +773,8 @@ export default function AppPage() {
 
   const liveBidPreview = useMemo(() => {
     if (!selected) return null;
-    const arv = selected.estimatedMarketMid ?? selected.assessed_fmv;
-    const b = normalizeBidDefaults(bidDefaults);
-    return calculateMaxBid({
-      arv,
-      rehab: b.rehab,
-      holdingMonths: b.holdingMonths,
-      monthlyHolding: b.monthlyHolding,
-      closingBuyPct: b.closingBuyPct / 100,
-      closingSellPct: b.closingSellPct / 100,
-      desiredProfit: Math.round(arv * (b.desiredProfitPct / 100)),
-      contingency: Math.round(b.rehab * (b.contingencyPct / 100)),
-      cryOutBid: selected.cry_out_bid,
-      titleLegal: b.titleLegal,
-      survivingLiens: b.survivingLiens,
-      evictionPossession: b.evictionPossession,
-      auctionFees: b.auctionFees,
-      redemptionCarry: b.redemptionCarry,
-    });
-  }, [selected, bidDefaults]);
+    return computeParcelBid(selected, bidPayload, valuationOverrides[selected.parcel_id]);
+  }, [selected, bidPayload, valuationOverrides]);
 
   async function runLiveResearch() {
     if (!csvText.trim()) {
@@ -775,6 +792,7 @@ export default function AppPage() {
           csv: csvText,
           buyBox: normalizeBuyBox(buyBox),
           bidDefaults: bidPayload,
+          valuationOverrides,
         }),
       });
       const json = await res.json();
@@ -788,6 +806,24 @@ export default function AppPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  /** Save (or clear, with null) the user's ARV/rehab evidence for one parcel and re-rank the list. */
+  function updateValuationOverride(parcelId: string, patch: ValuationOverride | null, message: string) {
+    const current = overridesRef.current;
+    const next: ValuationOverrides = { ...current };
+    if (patch === null) {
+      delete next[parcelId];
+    } else {
+      next[parcelId] = { ...(current[parcelId] ?? {}), ...patch };
+    }
+    overridesRef.current = next;
+    setValuationOverrides(next);
+    if (data?.properties.length) {
+      const scored = applyLocalRescore(data.properties, data.mode);
+      applyResponse({ ...data, ...scored }, parcelId);
+    }
+    setStatus(message);
   }
 
   function applyBuyBoxAndBids() {
@@ -885,29 +921,9 @@ export default function AppPage() {
   }
 
   function recalcMaxBid(property: ScoredProperty) {
-    const arv = property.estimatedMarketMid ?? property.assessed_fmv;
-    const b = normalizeBidDefaults(bidDefaults);
-    const json = calculateMaxBid({
-      arv,
-      rehab: b.rehab,
-      holdingMonths: b.holdingMonths,
-      monthlyHolding: b.monthlyHolding,
-      closingBuyPct: b.closingBuyPct / 100,
-      closingSellPct: b.closingSellPct / 100,
-      desiredProfit: Math.round(arv * (b.desiredProfitPct / 100)),
-      contingency: Math.round(b.rehab * (b.contingencyPct / 100)),
-      cryOutBid: property.cry_out_bid,
-      titleLegal: b.titleLegal,
-      survivingLiens: b.survivingLiens,
-      evictionPossession: b.evictionPossession,
-      auctionFees: b.auctionFees,
-      redemptionCarry: b.redemptionCarry,
-    });
-    const bidUpdated: ScoredProperty = {
-      ...property,
-      maxBid: json.maxBid,
-      projectedProfitAtMaxBid: json.projectedProfit,
-    };
+    const { result: _result, ...bid } = computeParcelBid(property, bidPayload, valuationOverrides[property.parcel_id]);
+    const json = bid;
+    const bidUpdated: ScoredProperty = { ...property, ...bid };
     const next: ScoredProperty = { ...bidUpdated, dealTruth: calculateDealTruthScore(bidUpdated) };
     setSelected(next);
     setData((prev) =>
@@ -1131,6 +1147,7 @@ export default function AppPage() {
                   {compAnalysis.qualityWarnings.length ? <div className={styles.analysisWarnings}>{compAnalysis.qualityWarnings.map(w=><p key={w}>⚠ {w}</p>)}</div> : <div className={styles.compQualityOk}>Comp set passes FirstLook's basic quality checks. Source verification is still required.</div>}
                   <div className={styles.moduleActions}>
                     <button className="btn btn-primary" disabled={!compAnalysis.suggestedArv} onClick={()=>setDealInputs(v=>({...v,arv:compAnalysis.suggestedArv}))}>Use comp ARV in analyzer</button>
+                    <button className="btn btn-primary" disabled={!compAnalysis.suggestedArv} title={compAnalysis.confidence === "medium" ? undefined : "Comps that fail the quality checks keep the max bid provisional"} onClick={()=>updateValuationOverride(selected.parcel_id,{arv:compAnalysis.suggestedArv,arvSource:"comps",arvConfidence:compAnalysis.confidence as "low" | "medium"},`Comp ARV ${money(compAnalysis.suggestedArv)} applied to the max bid for ${selected.cleanAddress}`)}>Apply comp ARV to max bid</button>
                     <button className="btn btn-ghost" onClick={()=>void askConcierge(`Review my manual comp set: subject ${subjectSqft} sqft, weighted price per sqft ${Math.round(compAnalysis.weightedPpsf)}, suggested ARV ${compAnalysis.suggestedArv}. Tell me what makes these comps weak or strong and what evidence is still missing.`)}>✦ Audit comps</button>
                   </div>
                 </div>
@@ -1153,6 +1170,7 @@ export default function AppPage() {
                   </div>
                   <div className={styles.moduleActions}>
                     <button className="btn btn-primary" onClick={()=>setDealInputs(v=>({...v,rehab:rehabTotal}))}>Apply itemized base to analyzer</button>
+                    <button className="btn btn-primary" disabled={!rehabIsItemized} title={rehabIsItemized ? undefined : "Fill in the line items first: the flat default alone is not an itemized budget"} onClick={()=>updateValuationOverride(selected.parcel_id,{rehab:rehabTotal,rehabSource:"itemized"},`Itemized rehab ${money(rehabTotal)} applied to the max bid for ${selected.cleanAddress}`)}>Apply itemized rehab to max bid</button>
                     <button className="btn btn-ghost" onClick={()=>void askConcierge(`Audit this rehab assumption: base rehab ${money(rehabTotal)}, contingency ${dealInputs.contingencyPct}%, property ${selected.cleanAddress}. Identify missing scopes and risk areas without inventing condition facts.`)}>✦ Audit rehab budget</button>
                   </div>
                 </div>
@@ -1383,7 +1401,7 @@ export default function AppPage() {
               <div className={styles.sidebarGrid}>
                 {([
                   ["rehab","Default rehab ($)",1],
-                  ["holdingMonths","Holding months",1],
+                  ["holdingMonths","Rehab + resale months (after title clears)",1],
                   ["monthlyHolding","Monthly holding ($)",1],
                   ["desiredProfitPct","Desired profit % of ARV",0.5],
                   ["closingBuyPct","Buy closing %",0.1],
@@ -1393,7 +1411,7 @@ export default function AppPage() {
                   ["survivingLiens","Potential surviving liens ($)",1],
                   ["evictionPossession","Possession / eviction reserve ($)",1],
                   ["auctionFees","Auction / deed fees ($)",1],
-                  ["redemptionCarry","Redemption carry reserve ($)",1],
+                  ["redemptionCarry","Extra redemption reserve ($)",1],
                 ] as const).map(([key,label,step]) => (
                   <div className="field" key={key}>
                     <label>{label}</label>
@@ -1406,7 +1424,8 @@ export default function AppPage() {
                 <div className={styles.bidPreview}>
                   <span className="muted">Live preview · {selected.cleanAddress}</span>
                   <strong className="mono">{money(liveBidPreview.maxBid)}</strong>
-                  <span className="muted">Illustrative profit at economic ceiling ≈ {money(liveBidPreview.projectedProfit)} · verify evidence before bidding</span>
+                  <span className="muted">Illustrative profit at economic ceiling ≈ {money(liveBidPreview.projectedProfitAtMaxBid)} · verify evidence before bidding</span>
+                  <span className="muted">{liveBidPreview.maxBidStatus === "evidence-backed" ? "Evidence-backed" : "Provisional"} · {liveBidPreview.valuationBasis.holdingMonths} months to resale, including this county's redemption wait</span>
                   <span className="muted">Risk reserves included ≈ {money(bidDefaults.titleLegal + bidDefaults.survivingLiens + bidDefaults.evictionPossession + bidDefaults.auctionFees + bidDefaults.redemptionCarry)}</span>
                 </div>
               ) : null}
@@ -1606,7 +1625,10 @@ export default function AppPage() {
                         </td>
                         <td className="mono">{money(p.cry_out_bid)}</td>
                         <td className="mono">{money(p.assessed_fmv)}</td>
-                        <td className="mono">{money(p.maxBid)}</td>
+                        <td className="mono">
+                          {money(p.maxBid)}
+                          {p.maxBidStatus === "evidence-backed" ? <div className="pill pill-mint">Evidence</div> : <div className="pill pill-fog" title={(p.maxBidReasons ?? []).join(" ")}>Provisional</div>}
+                        </td>
                         <td>
                           {p.redFlags.length ? (
                             <span className="pill pill-warn">{p.redFlags.length}</span>
@@ -1760,6 +1782,52 @@ export default function AppPage() {
                   </div>
                 ) : null}
               </div>
+
+              <div className={styles.screeningNotice}>
+                <strong>
+                  {selected.maxBidStatus === "evidence-backed" ? "Max bid backed by your evidence" : "Provisional max bid"}
+                </strong>
+                {selected.maxBidReasons?.length ? (
+                  <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.1rem" }}>
+                    {selected.maxBidReasons.map((r) => <li key={r}>{r}</li>)}
+                  </ul>
+                ) : (
+                  <span>ARV and rehab come from your entries and the county redemption terms are loaded. Still verify title, liens and occupancy.</span>
+                )}
+                {selected.valuationBasis ? (
+                  <span>
+                    ARV {money(selected.valuationBasis.arv)} ({ARV_SOURCE_LABEL[selected.valuationBasis.arvSource]}) · rehab {money(selected.valuationBasis.rehab)} ({REHAB_SOURCE_LABEL[selected.valuationBasis.rehabSource]}) · {selected.valuationBasis.holdingMonths} months to resale
+                  </span>
+                ) : null}
+                <div className={styles.screeningActions}>
+                  <button type="button" onClick={() => setOsModule("comps")}>Verify comps</button>
+                  <button type="button" onClick={() => setOsModule("rehab")}>Itemize rehab</button>
+                  {valuationOverrides[selected.parcel_id] ? (
+                    <button type="button" onClick={() => updateValuationOverride(selected.parcel_id, null, `Max bid for ${selected.cleanAddress} reset to the modeled ARV and default rehab`)}>Reset to modeled</button>
+                  ) : null}
+                </div>
+              </div>
+
+              {selected.redemptionOutlook ? (
+                <div className={styles.screeningNotice}>
+                  <strong>Redemption</strong>
+                  {!selected.redemptionOutlook.termsKnown ? (
+                    <span>No redemption rules are loaded for this county, so the max bid does not include any redemption wait. Verify the sale terms before bidding.</span>
+                  ) : selected.redemptionOutlook.postSaleRedemption ? (
+                    <>
+                      <span>
+                        If not redeemed: the max bid assumes you carry the property {selected.redemptionOutlook.periodMonths} months of redemption plus {selected.redemptionOutlook.clearTitleMonths} months to clear title before rehab and resale.
+                      </span>
+                      <span>
+                        If redeemed in the first year: you get your bid back plus a {pct(selected.redemptionOutlook.premiumPctFirstYear)} premium, about {money(selected.redemptionOutlook.redeemedProfitAtMaxBid)} at the max bid, less any costs the county does not refund.
+                      </span>
+                    </>
+                  ) : (
+                    <span>No post-sale redemption for a deed buyer here. The max bid includes {selected.redemptionOutlook.clearTitleMonths} months to clear title before rehab and resale.</span>
+                  )}
+                  <span className="muted">{selected.redemptionOutlook.basis} Planning figures, not legal advice: confirm current law and the sale terms.</span>
+                </div>
+              ) : null}
 
               <h3>Research links</h3>
               <div className="link-row">

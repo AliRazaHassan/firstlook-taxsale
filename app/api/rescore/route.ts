@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
-import { BuyBoxSchema, DEFAULT_BUY_BOX, impactStats, normalizeBuyBox, rescoreExisting, type ScoredProperty } from "@/lib/engine";
+import { BuyBoxSchema, DEFAULT_BUY_BOX, impactStats, normalizeBuyBox, rescoreExisting, ValuationOverridesSchema, type ScoredProperty } from "@/lib/engine";
 
 export const runtime = "nodejs";
 const MAX_PROPERTIES = 100;
@@ -13,6 +13,7 @@ export async function POST(request: Request) {
       properties?: ScoredProperty[];
       buyBox?: unknown;
       bidDefaults?: { rehab?: number; holdingMonths?: number; monthlyHolding?: number; desiredProfitPct?: number; closingBuyPct?: number; closingSellPct?: number; contingencyPct?: number; titleLegal?: number; survivingLiens?: number; evictionPossession?: number; auctionFees?: number; redemptionCarry?: number };
+      valuationOverrides?: unknown;
     };
     if (!body.properties?.length) return NextResponse.json({ error: "properties required" }, { status: 400 });
     if (body.properties.length > MAX_PROPERTIES) {
@@ -20,7 +21,8 @@ export async function POST(request: Request) {
     }
     const buyBox = normalizeBuyBox(body.buyBox ?? DEFAULT_BUY_BOX);
     BuyBoxSchema.parse(buyBox);
-    const properties = rescoreExisting(body.properties, buyBox, body.bidDefaults);
+    const valuationOverrides = ValuationOverridesSchema.parse(body.valuationOverrides ?? {});
+    const properties = rescoreExisting(body.properties, buyBox, body.bidDefaults, valuationOverrides);
     const impact = impactStats(properties);
     return NextResponse.json({
       mode: "rescored", total: properties.length, lookFirstCount: impact.lookFirst,

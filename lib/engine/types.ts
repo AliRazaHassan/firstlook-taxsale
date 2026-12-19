@@ -47,6 +47,49 @@ export const InputPropertySchema = z.object({
 
 export type InputProperty = z.infer<typeof InputPropertySchema>;
 
+/**
+ * Per-parcel valuation evidence entered by the user (from the comps or rehab workspace).
+ * Without it the max bid uses the modeled ARV and the default rehab, and stays provisional.
+ */
+export const ValuationOverrideSchema = z.object({
+  arv: z.number().finite().min(0).max(100_000_000).optional(),
+  /** "comps" = from the sold-comp workspace; "manual" = typed in by the user (appraisal, own comps). */
+  arvSource: z.enum(["comps", "manual"]).optional(),
+  /** Result of the comp workspace's quality checks when arvSource is "comps". */
+  arvConfidence: z.enum(["low", "medium"]).optional(),
+  rehab: z.number().finite().min(0).max(100_000_000).optional(),
+  rehabSource: z.enum(["itemized", "manual"]).optional(),
+});
+export type ValuationOverride = z.infer<typeof ValuationOverrideSchema>;
+
+export const ValuationOverridesSchema = z
+  .record(z.string().max(120), ValuationOverrideSchema)
+  .refine((value) => Object.keys(value).length <= 500, "Too many valuation overrides");
+export type ValuationOverrides = z.infer<typeof ValuationOverridesSchema>;
+
+export type MaxBidStatus = "provisional" | "evidence-backed";
+
+export type ValuationBasis = {
+  arv: number;
+  arvSource: "modeled" | "comps" | "manual";
+  rehab: number;
+  rehabSource: "default" | "itemized" | "manual";
+  /** All months modeled before resale: redemption period + clearing title + rehab/resale. */
+  holdingMonths: number;
+};
+
+export type RedemptionOutlook = {
+  /** False when no rule pack is loaded for the county: the period is then not modeled at all. */
+  termsKnown: boolean;
+  postSaleRedemption: boolean;
+  periodMonths: number;
+  clearTitleMonths: number;
+  premiumPctFirstYear: number;
+  /** If the owner redeems in the first year: premium on the max bid, less auction fees. */
+  redeemedProfitAtMaxBid: number | null;
+  basis: string;
+};
+
 export type GeocodeResult = {
   matchedAddress: string | null;
   lat: number | null;
@@ -95,6 +138,11 @@ export type ScoredProperty = InputProperty &
     lookAtFirst: boolean;
     maxBid?: number | null;
     projectedProfitAtMaxBid?: number | null;
+    maxBidStatus?: MaxBidStatus;
+    /** Why the max bid is still provisional (empty when evidence-backed). */
+    maxBidReasons?: string[];
+    valuationBasis?: ValuationBasis;
+    redemptionOutlook?: RedemptionOutlook;
     dealTruth?: {
       overall: number;
       opportunity: number;
@@ -102,7 +150,7 @@ export type ScoredProperty = InputProperty &
       titleLegal: number;
       auctionSafety: number;
       liquidity: number;
-      confidence: "low" | "medium";
+      confidence: "low" | "medium" | "high";
       reasons: string[];
     };
   };
