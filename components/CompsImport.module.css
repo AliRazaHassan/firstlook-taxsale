@@ -1,0 +1,163 @@
+.panel {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fbfcfd;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.head h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.head p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.file:focus-within {
+  outline: 2px solid rgba(4, 120, 87, 0.35);
+}
+
+.fileBtn {
+  flex: none;
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.file span {
+  overflow-wrap: anywhere;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+}
+
+.filters label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.filters select {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.note,
+.error {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.note {
+  color: var(--warn);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.tableWrap {
+  overflow-x: auto;
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  background: #f6f7f9;
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-soft);
+  padding: 0.45rem 0.6rem;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 0.45rem 0.6rem;
+  border-top: 1px solid #f0f2f5;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.table td:nth-child(2) {
+  white-space: normal;
+  min-width: 180px;
+}
+
+.table tr[data-excluded] td {
+  color: var(--fog);
+}
+
+.addr {
+  display: block;
+}
+
+.why {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--warn);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.8rem;
+}

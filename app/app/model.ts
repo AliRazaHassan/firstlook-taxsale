@@ -37,7 +37,20 @@ export type OsModule = "taxsale" | "auction" | "holdings" | "property360" | "ana
 export type DealStrategy = "flip" | "rental" | "brrrr";
 export type ConciergeMessage = { role: "user" | "assistant"; text: string };
 export type AiContextMenu = { x: number; y: number; label: string; value: string } | null;
-export type ManualComp = { id: number; address: string; salePrice: number; sqft: number; distanceMiles: number; adjustment: number };
+export type ManualComp = {
+  id: number;
+  address: string;
+  salePrice: number;
+  sqft: number;
+  distanceMiles: number;
+  adjustment: number;
+  /** ISO date, set when imported from a sold-homes file. */
+  soldDate?: string;
+  /** Imported without coordinates: the distance was not measured. */
+  distanceUnknown?: boolean;
+  /** Listing page from the export, as the comp's source. */
+  url?: string;
+};
 export type RehabKey = "roof" | "hvac" | "kitchen" | "bathrooms" | "flooringPaint" | "electricalPlumbing" | "exterior" | "permitsOther";
 export type PropertyWorkspace = {
   dealStrategy?: DealStrategy;
@@ -289,7 +302,10 @@ export function analyzeComps(manualComps: ManualComp[], subjectSqft: number) {
   const low = subjectSqft > 0 && lowPpsf > 0 ? Math.round(subjectSqft * lowPpsf) : 0;
   const high = subjectSqft > 0 && highPpsf > 0 ? Math.round(subjectSqft * highPpsf) : 0;
   const addressedCount = valid.filter((comp) => comp.address.trim().length >= 5).length;
-  const averageDistance = valid.length ? valid.reduce((sum, comp) => sum + comp.distanceMiles, 0) / valid.length : 0;
+  const measured = valid.filter((comp) => !comp.distanceUnknown);
+  const unmeasuredCount = valid.length - measured.length;
+  const averageDistance = measured.length ? measured.reduce((sum, comp) => sum + comp.distanceMiles, 0) / measured.length : 0;
+  const staleCount = valid.filter((comp) => comp.soldDate && Date.now() - new Date(`${comp.soldDate}T00:00:00Z`).getTime() > 365 * 86_400_000).length;
   const ppsfSpreadPct = weightedPpsf > 0 ? (highPpsf - lowPpsf) / weightedPpsf : 0;
   const qualityWarnings = [
     valid.length < 3 ? "Use at least 3 valid sold comps before relying on this ARV." : null,
@@ -297,12 +313,15 @@ export function analyzeComps(manualComps: ManualComp[], subjectSqft: number) {
     valid.length > 0 && averageDistance > 5 ? "Average comp distance is over 5 miles; local comparability may be weak." : null,
     valid.length >= 2 && ppsfSpreadPct > 0.35 ? "Price-per-square-foot spread is wider than 35%; review outliers and adjustments." : null,
     subjectSqft <= 0 ? "Subject living area is required for a $/sf ARV." : null,
+    unmeasuredCount ? `${unmeasuredCount} comp${unmeasuredCount === 1 ? "" : "s"} imported without a measured distance; enter the miles.` : null,
+    staleCount ? `${staleCount} comp${staleCount === 1 ? "" : "s"} sold over 12 months ago.` : null,
   ].filter(Boolean) as string[];
   const confidence =
     valid.length >= 3 &&
     subjectSqft > 0 &&
     addressedCount >= 3 &&
     averageDistance <= 5 &&
+    unmeasuredCount === 0 &&
     ppsfSpreadPct <= 0.35
       ? "medium"
       : "low";
