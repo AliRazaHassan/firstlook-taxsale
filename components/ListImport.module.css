@@ -136,8 +136,8 @@
 .tableWrap th {
   background: var(--paper);
   font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text-transform:none;
+  letter-spacing:0;
   color: var(--fog);
 }
 

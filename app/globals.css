@@ -1,19 +1,23 @@
 :root {
-  --ink: #12181c;
-  --ink-soft: #2c3640;
-  --paper: #eef1ec;
-  --paper-2: #fbfbf8;
-  --line: #c8d0c4;
-  --line-strong: #aeb6ac;
-  --fog: #5a645c;
-  --accent: #0a5746;
-  --map: #1c4a72;
-  --warn: #8a5b00;
-  --danger: #9b2c2c;
-  --font-display: var(--font-space), "Space Grotesk", system-ui, sans-serif;
-  --font-body: var(--font-plex), "IBM Plex Sans", system-ui, sans-serif;
-  --radius: 3px;
-  --shadow-soft: 0 1px 0 rgba(16, 24, 32, 0.04), 0 10px 28px rgba(16, 24, 32, 0.05);
+  --ink: #101828;
+  --ink-soft: #344054;
+  --paper: #f5f6f8;
+  --paper-2: #ffffff;
+  --line: #e4e7ec;
+  --line-strong: #d0d5dd;
+  --fog: #667085;
+  --accent: #0e6b55;
+  --accent-soft: #e8f3ef;
+  --map: #2f5aa8;
+  --warn: #a15c07;
+  --danger: #b42318;
+  --font-display: var(--font-inter), "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: var(--font-inter), "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radius: 10px;
+  --radius-sm: 8px;
+  --shadow-soft: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-pop: 0 12px 32px rgba(16, 24, 40, 0.12), 0 2px 6px rgba(16, 24, 40, 0.06);
+  --focus: 0 0 0 3px rgba(14, 107, 85, 0.22);
 }
 
 * {
@@ -30,7 +34,10 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
 }
 
 a {
@@ -43,6 +50,11 @@ input,
 select,
 textarea {
   font: inherit;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
 }
 
 ::selection {
@@ -59,33 +71,37 @@ textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   border: 1px solid transparent;
-  border-radius: var(--radius);
-  padding: 0.72rem 1.1rem;
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.85rem;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .btn-primary {
   background: var(--accent);
   color: #fff;
   border-color: var(--accent);
+  box-shadow: var(--shadow-soft);
 }
 
 .btn-primary:hover {
-  background: #094c3c;
+  background: #0b5a47;
 }
 
 .btn-ghost {
   background: #fff;
-  color: var(--ink);
+  color: var(--ink-soft);
   border-color: var(--line-strong);
+  box-shadow: var(--shadow-soft);
 }
 
 .btn-ghost:hover {
-  background: #e8ebe6;
+  background: #f9fafb;
+  color: var(--ink);
 }
 
 .btn:disabled {
@@ -97,41 +113,45 @@ textarea {
 .pill {
   display: inline-flex;
   align-items: center;
-  border-radius: 2px;
-  padding: 0.18rem 0.45rem;
-  font-size: 0.7rem;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  border: 1px solid currentColor;
+  gap: 0.3rem;
+  border-radius: 999px;
+  padding: 0.14rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  border: 1px solid transparent;
+  color: var(--ink-soft);
+  background: #f2f4f7;
+  white-space: nowrap;
 }
 
 .tag-ok,
 .pill-mint {
-  color: var(--accent);
-  background: rgba(11, 95, 75, 0.08);
+  color: #0b5a47;
+  background: var(--accent-soft);
 }
 
 .tag-warn,
 .pill-warn {
-  color: var(--warn);
-  background: rgba(154, 103, 0, 0.08);
+  color: #93370d;
+  background: #fef6e7;
 }
 
 .tag-map {
-  color: var(--map);
-  background: rgba(31, 78, 121, 0.08);
+  color: #1f4489;
+  background: #eef3fc;
 }
 
 .tag-ink,
 .pill-fog {
   color: var(--ink-soft);
-  background: rgba(16, 24, 32, 0.06);
+  background: #f2f4f7;
 }
 
 .pill-danger {
   color: var(--danger);
-  background: rgba(161, 40, 40, 0.08);
+  background: #fef3f2;
 }
 
 .panel,
@@ -139,6 +159,7 @@ textarea {
   background: var(--paper-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
 }
 
 .table-wrap {
@@ -150,40 +171,53 @@ textarea {
 
 table.data {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   min-width: 920px;
+  font-size: 0.875rem;
 }
 
 table.data th,
 table.data td {
-  padding: 0.75rem 0.8rem;
+  padding: 0.7rem 0.8rem;
   text-align: left;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid #eaecf0;
   vertical-align: top;
 }
 
 table.data th {
-  font-size: 0.68rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
+  text-transform: none;
   color: var(--fog);
-  background: #eef1ec;
+  background: #f9fafb;
   position: sticky;
   top: 0;
-  font-weight: 650;
+  z-index: 1;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+table.data tbody tr {
+  transition: background 0.12s ease;
 }
 
 table.data tr:hover td {
-  background: #f7f8f5;
+  background: #f9fafb;
 }
 
 table.data tr.look-first td {
-  background: rgba(11, 95, 75, 0.06);
+  background: #f3faf7;
+}
+
+table.data tr.look-first td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .mono {
   font-variant-numeric: tabular-nums;
-  font-family: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
+  font-family: var(--font-body);
+  font-weight: 500;
 }
 
 .muted {
@@ -199,7 +233,11 @@ table.data tr.look-first td {
 .link-row a {
   font-size: 0.82rem;
   color: var(--map);
-  border-bottom: 1px solid rgba(31, 78, 121, 0.35);
+  font-weight: 500;
+}
+
+.link-row a:hover {
+  text-decoration: underline;
 }
 
 .field {
@@ -208,11 +246,11 @@ table.data tr.look-first td {
 }
 
 .field label {
-  font-size: 0.72rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--fog);
-  font-weight: 650;
+  font-size: 0.78rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-soft);
+  font-weight: 600;
 }
 
 .field input,
@@ -222,15 +260,18 @@ table.data tr.look-first td {
   border: 1px solid var(--line-strong);
   background: #fff;
   color: var(--ink);
-  border-radius: var(--radius);
-  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.7rem;
   outline: none;
+  box-shadow: var(--shadow-soft);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .field input:focus,
 .field select:focus,
 .field textarea:focus {
   border-color: var(--accent);
+  box-shadow: var(--focus);
 }
 
 @keyframes rise {
@@ -315,8 +356,8 @@ table.data tr.look-first td {
 
 .chart-head strong {
   font-family: var(--font-display);
-  font-size: 0.92rem;
-  letter-spacing: -0.02em;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .chart-sub {
@@ -336,8 +377,8 @@ table.data tr.look-first td {
 
 .chart-label {
   font-size: 12px;
-  fill: #2c3640;
-  font-weight: 600;
+  fill: #475467;
+  font-weight: 500;
 }
 
 .chart-bar-grow {
@@ -436,13 +477,17 @@ table.data tr.look-first td {
 button,input,select,textarea{line-height:1.3}
 button{max-width:100%}
 input,select,textarea{min-width:0}
-.btn{min-height:40px;padding:.62rem .9rem;line-height:1.2;white-space:normal;text-align:center}
+.btn{min-height:36px;line-height:1.2;white-space:normal;text-align:center}
 .panel,.surface{min-width:0}
-.field{min-width:0;gap:.28rem}
+.field{min-width:0;gap:.3rem}
 .field label{line-height:1.25;overflow-wrap:anywhere}
-.field input,.field select,.field textarea{min-height:40px;padding:.58rem .7rem;line-height:1.25}
+.field input,.field select,.field textarea{min-height:38px;line-height:1.3}
 h1,h2,h3,h4,p,span,strong,small{overflow-wrap:anywhere}
+h1,h2,h3,h4{letter-spacing:-0.015em}
 @media(max-width:640px){
   .container{width:min(100% - 1rem,1140px)}
-  .btn{min-height:42px}
+  .btn{min-height:40px}
 }
+.field input,.field select,.field textarea{font-size:.9rem}
+.field textarea::placeholder,.field input::placeholder{color:#98a2b3}
+@media(max-width:640px){.field input,.field select,.field textarea{font-size:16px}}

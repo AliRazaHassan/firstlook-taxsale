@@ -44,8 +44,8 @@
 
 .stat span {
   font-size: 0.66rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  text-transform:none;
+  letter-spacing:0;
   color: var(--fog);
   font-weight: 750;
 }
@@ -141,8 +141,8 @@
 
 .figures span {
   font-size: 0.66rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  text-transform:none;
+  letter-spacing:0;
   color: var(--fog);
   font-weight: 750;
 }
@@ -232,8 +232,8 @@
 .sectionLabel {
   margin: 0.5rem 0 0;
   font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  text-transform:none;
+  letter-spacing:0;
   color: var(--fog);
   font-weight: 800;
 }

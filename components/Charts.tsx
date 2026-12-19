@@ -24,8 +24,8 @@ export function FunnelChart({ total, lookFirst, skipped, flagged }: FunnelProps)
         </span>
       </div>
       <svg viewBox="0 0 360 160" className="chart-svg" role="img">
-        <rect x="24" y="16" width="312" height="26" rx="3" fill="#dfe4dc" />
-        <text x="34" y="34" fontSize="12" fontWeight="600" fill="#2c3640">
+        <rect x="24" y="16" width="312" height="26" rx="6" fill="#f2f4f7" />
+        <text x="34" y="34" fontSize="12" fontWeight="600" fill="#344054">
           In · {total} parcels
         </text>
 
@@ -34,8 +34,8 @@ export function FunnelChart({ total, lookFirst, skipped, flagged }: FunnelProps)
           y="54"
           width={lookW}
           height="26"
-          rx="3"
-          fill="#0a5746"
+          rx="6"
+          fill="#0e6b55"
           className="chart-bar-grow"
         />
         <text x="34" y="72" fontSize="12" fontWeight="600" fill="#fff">
@@ -47,8 +47,8 @@ export function FunnelChart({ total, lookFirst, skipped, flagged }: FunnelProps)
           y="92"
           width={skipW}
           height="24"
-          rx="3"
-          fill="#7d887e"
+          rx="6"
+          fill="#98a2b3"
           className="chart-bar-grow"
           style={{ animationDelay: "0.1s" }}
         />
@@ -61,8 +61,8 @@ export function FunnelChart({ total, lookFirst, skipped, flagged }: FunnelProps)
           y="126"
           width={flagW}
           height="22"
-          rx="3"
-          fill="#8a5b00"
+          rx="6"
+          fill="#dc8a06"
           className="chart-bar-grow"
           style={{ animationDelay: "0.2s" }}
         />
@@ -94,21 +94,21 @@ export function ScoreBars({ properties }: ScoreBarsProps) {
           const w = (p.score / max) * 220;
           return (
             <g key={`${p.parcel_id}-${i}`}>
-              <text x="8" y={y + 11} fontSize="10" fill="#5a645c">
+              <text x="8" y={y + 11} fontSize="10" fill="#667085">
                 #{p.rank}
               </text>
-              <rect x="36" y={y} width="220" height="14" rx="2" fill="#e8ebe6" />
+              <rect x="36" y={y} width="220" height="14" rx="4" fill="#f2f4f7" />
               <rect
                 x="36"
                 y={y}
                 width={w}
                 height="14"
-                rx="2"
-                fill={p.lookAtFirst ? "#0a5746" : "#1c4a72"}
+                rx="4"
+                fill={p.lookAtFirst ? "#0e6b55" : "#84adda"}
                 className="chart-bar-grow"
                 style={{ animationDelay: `${i * 0.05}s` }}
               />
-              <text x="264" y={y + 11} fontSize="10" fill="#12181c" fontWeight="600">
+              <text x="264" y={y + 11} fontSize="10" fill="#101828" fontWeight="600">
                 {p.score}
               </text>
             </g>
@@ -141,14 +141,14 @@ export function BidGauge({ cryOut, maxBid, address }: BidGaugeProps) {
       </div>
       {address ? <p className="chart-caption muted">{address}</p> : null}
       <svg viewBox="0 0 360 100" className="chart-svg" role="img">
-        <rect x="24" y="32" width="312" height="18" rx="3" fill="#e8ebe6" />
+        <rect x="24" y="32" width="312" height="18" rx="6" fill="#f2f4f7" />
         <rect
           x="24"
           y="32"
           width={(312 * cryPct) / 100}
           height="18"
-          rx="3"
-          fill={over ? "#9b2c2c" : "#1c4a72"}
+          rx="6"
+          fill={over ? "#d92d20" : "#84adda"}
           className="chart-bar-grow"
         />
         {maxBid && maxBid > 0 ? (
@@ -158,24 +158,24 @@ export function BidGauge({ cryOut, maxBid, address }: BidGaugeProps) {
               x2={24 + (312 * maxPct) / 100}
               y1="24"
               y2="58"
-              stroke="#0a5746"
+              stroke="#0e6b55"
               strokeWidth="3"
             />
             <text
               x={Math.min(280, 24 + (312 * maxPct) / 100 - 10)}
               y="20"
               fontSize="10"
-              fill="#0a5746"
+              fill="#0e6b55"
               fontWeight="700"
             >
               MAX
             </text>
           </>
         ) : null}
-        <text x="24" y="82" fontSize="11" fill="#5a645c">
+        <text x="24" y="82" fontSize="11" fill="#667085">
           Cry-out ${Math.round(cryOut).toLocaleString()}
         </text>
-        <text x="210" y="82" fontSize="11" fill="#0a5746" fontWeight="600">
+        <text x="210" y="82" fontSize="11" fill="#0e6b55" fontWeight="600">
           Max {maxBid != null ? `$${Math.round(maxBid).toLocaleString()}` : "—"}
         </text>
       </svg>
@@ -197,7 +197,7 @@ export function WorkflowDiagram() {
         <path
           d="M40 20 H760"
           fill="none"
-          stroke="#0a5746"
+          stroke="#0e6b55"
           strokeWidth="2"
           strokeDasharray="6 8"
           className="flow-dash"
@@ -245,8 +245,8 @@ export function SparkBars({ values, label }: SparklineProps) {
               y={h - bh + 4}
               width={barW}
               height={bh}
-              rx="2"
-              fill={i === values.length - 1 ? "#0a5746" : "#9bb5a8"}
+              rx="4"
+              fill={i === values.length - 1 ? "#0e6b55" : "#c6ddd4"}
               className="chart-bar-grow"
               style={{ animationDelay: `${i * 0.04}s` }}
             />
