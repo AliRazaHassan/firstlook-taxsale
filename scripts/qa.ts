@@ -18,6 +18,7 @@ import {
   toCanonicalCsv,
 } from "../lib/engine/importList";
 import { parseTaxSaleCsv } from "../lib/engine/ingest";
+import { alertsToSend, buildNotifications, listSaleDate, pruneIds, unreadCount } from "../lib/engine/notifications";
 import { attachRiskFlags, parcelRiskFlags, summarizeRisk, uncheckedRisks } from "../lib/engine/riskFlags";
 import {
   AuctionSessionSchema,
@@ -647,6 +648,33 @@ function run() {
   assert.equal(sortHoldings([ga, unknown], at("2026-08-01"))[0].parcel_id, "H3", "holdings needing action come first");
   const hcsv = holdingsCsv([{ ...ga, notes: "=HYPERLINK(1)" }], at("2026-08-01"));
   assert(hcsv.includes("2027-07-07") && hcsv.includes("'=HYPERLINK"), "holdings CSV has dates and is formula-safe");
+
+  // Notifications: worked out from holdings, the loaded list and the auction budget
+  const notifyList = [
+    { sale_date: "08/04/2026", lookAtFirst: true, maxBidStatus: "provisional", riskSummary: { verdict: "verify" } },
+    { sale_date: "2026-08-04", lookAtFirst: true, maxBidStatus: "evidence-backed", riskSummary: { verdict: "no-flags" } },
+    { sale_date: "2026-08-04", lookAtFirst: false, riskSummary: { verdict: "skip" } },
+  ];
+  assert.equal(listSaleDate(notifyList, at("2026-08-01")), "2026-08-04", "US and ISO sale dates read as the same day");
+  const notes = buildNotifications({ holdings: [ga, fl, unknown], list: notifyList, auctionBudget: 0, now: at("2027-08-01") });
+  assert.equal(notes[0].severity, "urgent", "urgent items sort first");
+  assert(notes.some((n) => n.title === "Overdue: 1 OAK ST" && n.target === "holdings"), "an ended redemption is an overdue notification");
+  assert(!notes.some((n) => n.id.startsWith("sale:")), "a sale already past raises no countdown");
+  const soonNotes = buildNotifications({ holdings: [], list: notifyList, auctionBudget: 0, now: at("2026-08-01") });
+  const sale = soonNotes.find((n) => n.id.startsWith("sale:"));
+  assert(sale && sale.title === "Sale in 3 days" && sale.severity === "urgent" && sale.target === "auction");
+  assert(soonNotes.some((n) => n.id === "budget:2026-08-04"), "no budget two weeks out raises a reminder");
+  assert(!buildNotifications({ holdings: [], list: notifyList, auctionBudget: 50000, now: at("2026-08-01") }).some((n) => n.id.startsWith("budget:")), "a set budget clears the reminder");
+  assert(soonNotes.some((n) => n.filter === "riskSkip" && n.title === "1 parcel marked skip"));
+  assert(soonNotes.some((n) => n.filter === "riskVerify" && n.title === "1 look-first parcel needs a check"));
+  assert(soonNotes.some((n) => n.title === "1 max bid still provisional"));
+  assert.equal(buildNotifications({ holdings: [], list: notifyList, auctionBudget: 0, now: at("2026-06-01") }).filter((n) => n.id.startsWith("sale:")).length, 0, "no countdown more than 45 days out");
+  const readIds = new Set([soonNotes[0].id]);
+  assert.equal(unreadCount(soonNotes, readIds), soonNotes.length - 1);
+  const alerts = alertsToSend(soonNotes, readIds, new Set());
+  assert(alerts.every((n) => n.severity !== "info" && !readIds.has(n.id)), "browser alerts skip info and read items");
+  assert.deepEqual(pruneIds(["gone", soonNotes[1].id], soonNotes), [soonNotes[1].id]);
+  assert.deepEqual(buildNotifications({ holdings: [], list: null, auctionBudget: null }), [], "nothing loaded, nothing due");
 
   // Rate limiting keys on the address the proxy saw, not what the client typed first
   const spoofA = new Request("https://firstlook.local/a", { headers: { "x-forwarded-for": "1.1.1.1, 198.51.100.7" } });

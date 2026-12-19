@@ -46,6 +46,11 @@ export type AuctionParcel = {
   sale_date: string;
 };
 
+/** localStorage key prefix for a sale's auction session; the sale key follows it. */
+export const AUCTION_STORAGE_PREFIX = "firstlook-auction-v1:";
+/** Fired on window when an auction session is saved, so other views can refresh. */
+export const AUCTION_EVENT = "firstlook-auction-changed";
+
 export function saleKeyFor(properties: Pick<AuctionParcel, "state" | "county" | "sale_date">[]): string {
   const first = properties[0];
   if (!first) return "no-list";

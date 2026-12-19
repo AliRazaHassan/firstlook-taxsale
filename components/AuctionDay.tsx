@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   onBidSheet,
+  AUCTION_EVENT,
+  AUCTION_STORAGE_PREFIX,
   AuctionSessionSchema,
   auctionResultsCsv,
   auctionSummary,
@@ -24,7 +26,7 @@ import { loadHoldings, saveHoldings } from "@/lib/client/holdingsStore";
 import { money } from "@/lib/format";
 import styles from "./AuctionDay.module.css";
 
-const STORAGE_PREFIX = "firstlook-auction-v1:";
+const STORAGE_PREFIX = AUCTION_STORAGE_PREFIX;
 
 const OUTCOME_LABEL: Record<LotStatus, string> = {
   pending: "Pending",
@@ -73,6 +75,7 @@ export function AuctionDay({
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_PREFIX + session.saleKey, JSON.stringify(session));
+      window.dispatchEvent(new Event(AUCTION_EVENT));
     } catch {
       // Storage can be full or blocked; the session still works for this visit.
     }
