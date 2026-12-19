@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { calculateDealAnalysis, calculateMaxBid, computeParcelBid, normalizeBuyBox, propertiesToBidSheet, propertiesToCsv, redemptionPremiumPct, rescoreExisting, resolveCountyRules, InputPropertySchema, ValuationOverridesSchema, type DealAnalysisInput, type ScoredProperty } from "../lib/engine";
 import { checkRateLimit } from "../lib/rateLimit";
+import {
+  AuctionSessionSchema,
+  auctionResultsCsv,
+  auctionSummary,
+  bidSignal,
+  lotFor,
+  newAuctionSession,
+  recordOutcome,
+  reopenLot,
+  saleKeyFor,
+  setCurrentBid,
+  type AuctionParcel,
+} from "../lib/engine/auction";
 
 function synthetic(overrides: Partial<ScoredProperty>): ScoredProperty {
   return {
@@ -341,6 +354,71 @@ function run() {
   const sheet = propertiesToBidSheet(overrideRows);
   assert(sheet.split("\n")[0].includes("max_bid_status"), "bid sheet must show whether each max bid is provisional");
   assert(sheet.includes("evidence-backed") && sheet.includes("provisional"), "bid sheet rows must carry the max bid status");
+
+  // --- Auction day: stop/go rule, budget and outcomes ---
+  const go = bidSignal({ maxBid: 100000, cryOut: 10000, currentBid: null, increment: 500, remainingBudget: null });
+  assert.equal(go.level, "go", "opening bid far below max bid is a go");
+  assert.equal(go.nextBid, 10000, "with no bid yet, the next bid is the opening bid");
+  assert.equal(go.walkAway, 100000);
+  const caution = bidSignal({ maxBid: 100000, cryOut: 10000, currentBid: 89500, increment: 500, remainingBudget: null });
+  assert.equal(caution.level, "caution", "a next bid at 90% of walk-away is caution");
+  const lastStep = bidSignal({ maxBid: 100000, cryOut: 10000, currentBid: 99500, increment: 500, remainingBudget: null });
+  assert.equal(lastStep.level, "caution", "a next bid exactly at walk-away is still allowed");
+  const overStep = bidSignal({ maxBid: 100000, cryOut: 10000, currentBid: 99600, increment: 500, remainingBudget: null });
+  assert.equal(overStep.level, "stop", "a next bid over walk-away must stop");
+  const atMax = bidSignal({ maxBid: 100000, cryOut: 10000, currentBid: 100000, increment: 0, remainingBudget: null });
+  assert.equal(atMax.level, "stop", "bidding at the max bid must stop even with no increment");
+  const openingOver = bidSignal({ maxBid: 8000, cryOut: 10000, currentBid: null, increment: 500, remainingBudget: null });
+  assert.equal(openingOver.level, "stop", "an opening bid above max bid must stop");
+  const noMax = bidSignal({ maxBid: 0, cryOut: 1000, currentBid: null, increment: 100, remainingBudget: null });
+  assert.equal(noMax.level, "stop", "no positive max bid must stop");
+  const budgetCap = bidSignal({ maxBid: 100000, cryOut: 10000, currentBid: 40000, increment: 1000, remainingBudget: 40500 });
+  assert.equal(budgetCap.walkAway, 40500, "walk-away is capped by the remaining budget");
+  assert.equal(budgetCap.limitedBy, "budget");
+  assert.equal(budgetCap.level, "stop", "next bid over the remaining budget must stop");
+  assert(/remaining budget/.test(budgetCap.detail), "a budget stop must say the budget is the limit");
+  const spentOut = bidSignal({ maxBid: 100000, cryOut: 10000, currentBid: null, increment: 500, remainingBudget: -5000 });
+  assert.equal(spentOut.level, "stop", "an overspent budget must stop");
+  assert.equal(bidSignal({ maxBid: Number.NaN, cryOut: 100, currentBid: null, increment: 10, remainingBudget: null }).level, "stop", "NaN max bid must not allow bidding");
+
+  const lots: AuctionParcel[] = [
+    { parcel_id: "A", rank: 1, cleanAddress: "1 A ST", cry_out_bid: 10000, maxBid: 50000, maxBidStatus: "provisional", state: "GA", county: "Clayton", sale_date: "07/07/2026" },
+    { parcel_id: "B", rank: 2, cleanAddress: "=2 B ST", cry_out_bid: 12000, maxBid: 30000, maxBidStatus: "evidence-backed", state: "GA", county: "Clayton", sale_date: "07/07/2026" },
+    { parcel_id: "C", rank: 3, cleanAddress: "3 C ST", cry_out_bid: 5000, maxBid: 20000, state: "GA", county: "Clayton", sale_date: "07/07/2026" },
+    { parcel_id: "D", rank: 4, cleanAddress: "4 D ST", cry_out_bid: 5000, maxBid: 20000, state: "GA", county: "Clayton", sale_date: "07/07/2026" },
+  ];
+  assert.equal(saleKeyFor(lots), "GA|CLAYTON|07/07/2026");
+  let session = { ...newAuctionSession(saleKeyFor(lots), new Date("2026-07-07T14:00:00Z")), budget: 70000 };
+  assert.equal(lotFor(session, "A").status, "pending", "untouched lots are pending");
+  session = setCurrentBid(session, "A", 42000);
+  session = recordOutcome(session, lots[0], "won");
+  assert.equal(lotFor(session, "A").finalPrice, 42000, "a win is priced at the current bid");
+  session = recordOutcome(session, lots[1], "won", 31000);
+  session = recordOutcome(session, lots[2], "lost", 25000);
+  session = recordOutcome(session, lots[3], "withdrawn");
+  const summary = auctionSummary(session, lots);
+  assert.equal(summary.spent, 73000);
+  assert.equal(summary.remaining, -3000, "remaining budget can go negative and must show it");
+  assert.deepEqual(summary.overMaxWins, ["B"], "a win above max bid is a discipline breach");
+  assert.equal(summary.underMaxTotal, 8000, "wins under max sum their headroom");
+  assert.equal(summary.won, 2);
+  assert.equal(summary.lost, 1);
+  assert.equal(summary.withdrawn, 1);
+  assert.equal(summary.pending, 0);
+  assert.equal(lotFor(session, "D").finalPrice, null, "a withdrawn lot has no price");
+  const reopened = reopenLot(session, "B");
+  assert.equal(lotFor(reopened, "B").status, "pending");
+  assert.equal(auctionSummary(reopened, lots).spent, 42000, "reopening a lot removes its price from spend");
+  assert.equal(recordOutcome(newAuctionSession("x"), lots[2], "won").lots.C.finalPrice, 5000, "a win with no bid typed is priced at the opening bid");
+  assert.equal(auctionSummary(newAuctionSession("x"), lots).remaining, null, "no budget set means no remaining figure");
+
+  assert.equal(AuctionSessionSchema.safeParse(session).success, true, "a saved session must round-trip through its schema");
+  assert.equal(AuctionSessionSchema.safeParse({ ...session, budget: -1 }).success, false, "negative budgets are rejected on load");
+  const resultsCsv = auctionResultsCsv(session, lots);
+  const csvLines = resultsCsv.trim().split("\n");
+  assert.equal(csvLines.length, 5, "results CSV has a header and one row per lot");
+  assert(csvLines[2].includes("'=2 B ST"), "results CSV must neutralize formula-like values");
+  assert(csvLines[2].includes(",YES,"), "results CSV must flag wins over max bid");
 
   const req = new Request("https://firstlook.local/test", { headers: { "x-forwarded-for": "203.0.113.9" } });
   assert.equal(checkRateLimit(req, "qa-rate", 2, 60000).ok, true, "first request should pass rate limit");

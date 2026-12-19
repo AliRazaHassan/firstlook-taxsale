@@ -33,6 +33,7 @@ FirstLook automates: rank → walk-away max bid → county rules → diligence c
 - Pre-bid diligence checklist
 - Overbid guard
 - Auction **bid sheet** export
+- **Auction Day** mode: type the bid called in the room and get GO / CAUTION / STOP against your walk-away price (the lower of the max bid and your remaining budget); record each lot as won, lost, withdrawn or skipped; wins over max bid are flagged; results export to CSV and the session is saved in the browser
 - CSV template download
 - County watch persistence when `DATABASE_URL` is configured
 - Research-session persistence API

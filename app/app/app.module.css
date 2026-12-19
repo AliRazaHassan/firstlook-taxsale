@@ -830,3 +830,10 @@
   .moduleActions{display:grid}
   .moduleActions .btn{width:100%}
 }
+
+/* On phones the wrapped header is tall; keeping it pinned hides a third of the screen.
+   Kept last so it wins over the .osNav offset in the 900px rule above. */
+@media (max-width: 640px) {
+  .topbar { position: static; }
+  .osNav { top: 0; }
+}
