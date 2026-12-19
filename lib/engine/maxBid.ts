@@ -158,7 +158,14 @@ export function computeParcelBid(
     reasons.push(`Rehab is the flat default ($${Math.round(defaultRehab).toLocaleString("en-US")}), not an itemized budget for this property.`);
   }
 
-  const terms = resolveCountyRules(row.state, row.county).redemption;
+  const rules = resolveCountyRules(row.state, row.county);
+  const terms = rules.redemption;
+  const isLien = rules.saleType === "tax_lien";
+  if (isLien) {
+    reasons.push(
+      "Tax lien state: the auction sells a lien, not the property. This max bid is for the case where the lien is not redeemed and you foreclose; most liens are redeemed.",
+    );
+  }
   const waitMonths = terms ? terms.periodMonths + terms.clearTitleMonths : 0;
   if (!terms) {
     reasons.push("No redemption rules are loaded for this county, so the redemption wait is not in this max bid.");
@@ -188,7 +195,7 @@ export function computeParcelBid(
 
   const premiumPct = terms ? redemptionPremiumPct(terms, 1) : 0;
   const redeemedProfitAtMaxBid =
-    terms?.postSaleRedemption && result.maxBid > 0
+    terms?.postSaleRedemption && !isLien && result.maxBid > 0
       ? Math.round(result.maxBid * premiumPct - safeMoney(defaults.auctionFees))
       : null;
 
@@ -204,6 +211,8 @@ export function computeParcelBid(
       periodMonths: terms?.periodMonths ?? 0,
       clearTitleMonths: terms?.clearTitleMonths ?? 0,
       premiumPctFirstYear: premiumPct,
+      premiumIsMaximum: terms?.premiumIsMaximum ?? false,
+      saleType: rules.saleType,
       redeemedProfitAtMaxBid,
       basis: terms?.basis ?? "No rule pack loaded for this jurisdiction.",
     },

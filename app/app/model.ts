@@ -80,6 +80,7 @@ export type DiligencePayload = {
     paymentWindow: string;
     overbidWarning: string;
     commonSurvivingLiens: string[];
+    review?: { checkedOn: string; uncertain: string[]; attorneyReviewed: boolean } | null;
   };
   checklist: Array<{ id: string; label: string; severity: string; autoHint?: string }>;
   valuation: { level: string; label: string; detail: string };

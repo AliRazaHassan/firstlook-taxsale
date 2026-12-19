@@ -1,4 +1,8 @@
 /** County rule packs — informational only. Always verify official sale terms before bidding. */
+import { excerptReview, type RuleReview } from "./ruleReview";
+import { STATE_PACKS } from "./statePacks";
+
+export type { RuleReview } from "./ruleReview";
 
 export type CountyRules = {
   id: string;
@@ -12,6 +16,8 @@ export type CountyRules = {
   diligenceExtras: string[];
   overbidWarning: string;
   sourcesNote: string;
+  /** How far these figures have been checked. null for the unverified fallback. */
+  review: RuleReview | null;
   /** Post-sale redemption terms used by the max-bid model. null = not loaded for this jurisdiction. */
   redemption: RedemptionTerms | null;
 };
@@ -33,6 +39,11 @@ export type RedemptionTerms = {
   clearTitleMonths: number;
   /** Typical legal cost of clearing title, used as a floor for the title/legal reserve. */
   clearTitleCost: number;
+  /**
+   * The premium is a ceiling, not what you will earn: bid-down lien rates (AZ, IL, NJ), a county
+   * rate that replaces the state default (MD), or a scale that starts lower (SC).
+   */
+  premiumIsMaximum?: boolean;
   /** Where the figures come from. */
   basis: string;
 };
@@ -52,6 +63,7 @@ export const COUNTY_RULES: CountyRules[] = [
     diligenceExtras: ["Match parcel ID to qPublic legal description", "Check bankruptcy PACER for owner name", "Drive-by or street-view for occupancy / condition", "Confirm sale not paid/withdrawn day-of"],
     overbidWarning: "Auction adrenaline causes overbids. Lock max bid before the sale and walk when you hit it.",
     sourcesNote: "Verify on Clayton County Tax Commissioner / Sheriff tax-sale page before bidding.",
+    review: excerptReview(["Sheriff's cost added when redemption comes over 30 days after the barment notice (§ 48-4-42(b)) is not modeled."]),
     redemption: {
       postSaleRedemption: true,
       periodMonths: 12,
@@ -59,7 +71,7 @@ export const COUNTY_RULES: CountyRules[] = [
       premiumAdditionalYearPct: 0.1,
       clearTitleMonths: 6,
       clearTitleCost: 3500,
-      basis: "O.C.G.A. § 48-4-40 to § 48-4-42 (redemption and premium: 20% of the amount paid for the first year or part of one, 10% for each year after); § 48-4-45 to § 48-4-46 (barment notice after 12 months). Clear-title months and cost are planning assumptions for barment plus quiet title.",
+      basis: "O.C.G.A. § 48-4-40 to § 48-4-42 (redemption and premium: 20% for the first year or part of one, 10% for each year or part of one after, on the amount paid plus post-sale taxes, assessments and HOA dues the buyer paid); § 48-4-45 to § 48-4-46 (barment notice may be served only after 12 months, and the right is barred no sooner than 30 days after service, so about 13 months at the earliest). Clear-title months and cost are planning assumptions for barment plus quiet title.",
     },
   },
   {
@@ -72,6 +84,7 @@ export const COUNTY_RULES: CountyRules[] = [
     diligenceExtras: ["Match parcel ID to the county assessor's legal description", "Check bankruptcy PACER for owner name", "Drive-by or street-view for occupancy / condition", "Confirm sale not paid/withdrawn day-of"],
     overbidWarning: "Auction adrenaline causes overbids. Lock max bid before the sale and walk when you hit it.",
     sourcesNote: "State pattern only. Confirm on the county tax commissioner / sheriff tax-sale page before bidding.",
+    review: excerptReview(["Sheriff's cost added when redemption comes over 30 days after the barment notice (§ 48-4-42(b)) is not modeled."]),
     redemption: {
       postSaleRedemption: true,
       periodMonths: 12,
@@ -79,7 +92,7 @@ export const COUNTY_RULES: CountyRules[] = [
       premiumAdditionalYearPct: 0.1,
       clearTitleMonths: 6,
       clearTitleCost: 3500,
-      basis: "O.C.G.A. § 48-4-40 to § 48-4-42 (redemption and premium: 20% of the amount paid for the first year or part of one, 10% for each year after); § 48-4-45 to § 48-4-46 (barment notice after 12 months). These are state law, so they apply in every Georgia county; clear-title months and cost are planning assumptions.",
+      basis: "O.C.G.A. § 48-4-40 to § 48-4-42 (redemption and premium: 20% for the first year or part of one, 10% for each year or part of one after, on the amount paid plus post-sale taxes, assessments and HOA dues the buyer paid); § 48-4-45 to § 48-4-46 (barment notice may be served only after 12 months, and the right is barred no sooner than 30 days after service, so about 13 months at the earliest). These are state law, so they apply in every Georgia county; clear-title months and cost are planning assumptions.",
     },
   },
   {
@@ -88,9 +101,10 @@ export const COUNTY_RULES: CountyRules[] = [
     redemptionSummary: "Florida commonly uses tax certificates first; tax deeds follow later. Certificate holders and statutory redemption windows matter — confirm county clerk rules.",
     paymentWindow: "Online auctions via county platforms; registration and deposit deadlines are strict.",
     commonSurvivingLiens: ["Federal tax liens", "Municipal liens / code enforcement", "HOA liens", "Possible superior interests — title search required"],
-    diligenceExtras: ["Confirm certificate vs deed sale type", "Check FloridaClerk / county auction portal status", "Flood zone + insurance feasibility", "Quiet title budget if exit needs marketable title"],
+    diligenceExtras: ["Confirm certificate vs deed sale type", "Check FloridaClerk / county auction portal status", "Flood zone + insurance feasibility", "Quiet title budget if exit needs marketable title", "Homestead property: the bid must also cover half the assessed homestead value (§ 197.542)"],
     overbidWarning: "Florida deeds can look cheap until quiet title + surviving liens are priced in.",
     sourcesNote: "Generic state pattern only. Confirm on the specific county tax collector / clerk auction site.",
+    review: excerptReview(["Certificate-buyer rules (18% maximum bid-down interest, 5% minimum) were not part of this check."]),
     redemption: {
       postSaleRedemption: false,
       periodMonths: 0,
@@ -98,7 +112,7 @@ export const COUNTY_RULES: CountyRules[] = [
       premiumAdditionalYearPct: 0,
       clearTitleMonths: 6,
       clearTitleCost: 3000,
-      basis: "Fla. Stat. § 197.472 (redemption ends when the tax deed is issued, so a deed buyer faces no post-sale redemption). Quiet title is often needed for insurable title; its months and cost are planning assumptions.",
+      basis: "Fla. Stat. § 197.472(1) (redemption is allowed only until full payment for the tax deed is made to the clerk, so a deed buyer who has paid faces no redemption); § 197.542 (the clerk then issues and records the deed; for homestead property the bid must also cover half the assessed homestead value). Quiet title is often needed for insurable title; its months and cost are planning assumptions.",
     },
   },
   {
@@ -110,6 +124,7 @@ export const COUNTY_RULES: CountyRules[] = [
     diligenceExtras: ["Confirm redemption class and current statutory period", "Do not major-renovate until redemption/title risk is understood", "Verify legal description vs appraisal district", "Check for multiple tracts bundled under one judgment"],
     overbidWarning: "Ignoring redemption/title risk can tie up capital and change the economics of a deal.",
     sourcesNote: "Generic state pattern only. Confirm with the county appraisal district, taxing authority, sheriff/constable posting, and counsel as appropriate.",
+    review: excerptReview(["2025 H.B. 3581 (4-year redemption for owners 65+) appears not to have been enacted; confirm."]),
     redemption: {
       postSaleRedemption: true,
       periodMonths: 24,
@@ -117,12 +132,32 @@ export const COUNTY_RULES: CountyRules[] = [
       premiumAdditionalYearPct: 0.25,
       clearTitleMonths: 3,
       clearTitleCost: 2000,
-      basis: "Tex. Tax Code § 34.21 (2-year redemption for homestead or agricultural land, 180 days otherwise; premium 25% in the first year, 50% in the second). Homestead status is not in the sale list, so the model assumes the longer 2-year period until you verify otherwise.",
+      basis: "Tex. Tax Code § 34.21(a) (homestead or agricultural land: 2-year redemption; premium 25% of the aggregate total in the first year, 50% in the second) and § 34.21(e) (other property: 180 days, premium 25%). Both periods run from the date the buyer's deed is recorded, not the sale date, and the aggregate total is the bid plus the recording fee, post-sale taxes and costs. Homestead status is not in the sale list, so the model assumes the longer 2-year period until you verify otherwise.",
     },
   },
+  ...STATE_PACKS,
 ];
 
-const STATE_NAMES: Record<string, string> = { GEORGIA: "GA", FLORIDA: "FL", TEXAS: "TX" };
+const STATE_NAMES: Record<string, string> = {
+  GEORGIA: "GA",
+  FLORIDA: "FL",
+  TEXAS: "TX",
+  ALABAMA: "AL",
+  ARIZONA: "AZ",
+  COLORADO: "CO",
+  ILLINOIS: "IL",
+  INDIANA: "IN",
+  IOWA: "IA",
+  MARYLAND: "MD",
+  MICHIGAN: "MI",
+  "NEW JERSEY": "NJ",
+  "NORTH CAROLINA": "NC",
+  OHIO: "OH",
+  PENNSYLVANIA: "PA",
+  "SOUTH CAROLINA": "SC",
+  TENNESSEE: "TN",
+  CALIFORNIA: "CA",
+};
 
 export function resolveCountyRules(state?: string, county?: string): CountyRules {
   const rawState = (state ?? "").trim().toUpperCase();
@@ -148,6 +183,7 @@ export function resolveCountyRules(state?: string, county?: string): CountyRules
     diligenceExtras: ["Verify sale type and redemption rules", "Verify payment/deposit deadlines", "Verify title and surviving liens", "Verify parcel/legal description against official records"],
     overbidWarning: "Do not bid from generic assumptions. Lock a max bid only after jurisdiction-specific costs and risks are verified.",
     sourcesNote: "No jurisdiction-specific source pack is loaded. Use the official county/taxing authority sale notice and qualified legal/title guidance.",
+    review: null,
     redemption: null,
   };
 }

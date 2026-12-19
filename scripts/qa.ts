@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { COUNTY_RULES } from "../lib/engine/countyRules";
 import { calculateDealAnalysis, calculateMaxBid, computeParcelBid, normalizeBuyBox, propertiesToBidSheet, propertiesToCsv, redemptionPremiumPct, rescoreExisting, resolveCountyRules, InputPropertySchema, ValuationOverridesSchema, type DealAnalysisInput, type ScoredProperty } from "../lib/engine";
 import { checkRateLimit, clientKey } from "../lib/rateLimit";
 import { assessorUrlFor, buildResearchLinks } from "../lib/engine/links";
@@ -606,6 +607,34 @@ async function run() {
   assert.equal(resolveCountyRules("GA", "Fulton").id, "ga-generic", "every Georgia county gets the statewide redemption rules");
   assert.equal(resolveCountyRules("Georgia", "Fulton County").redemption?.periodMonths, 12);
   assert.equal(resolveCountyRules("GA", "Clayton County").id, "ga-clayton");
+
+  // State rule packs: every pack is cited, carries its review status, and resolves by name or code
+  {
+    const ids = new Set(COUNTY_RULES.map((r) => r.id));
+    assert.equal(ids.size, COUNTY_RULES.length, "rule pack ids are unique");
+    const states = new Set(COUNTY_RULES.map((r) => r.state));
+    for (const st of ["GA", "FL", "TX", "AL", "AZ", "CO", "IL", "IN", "IA", "MD", "MI", "NJ", "NC", "OH", "PA", "SC", "TN", "CA"]) assert(states.has(st), `${st} pack loaded`);
+    for (const r of COUNTY_RULES) {
+      assert(r.review && r.review.attorneyReviewed === false && r.review.checkedOn, `${r.id} says how it was checked`);
+      assert(r.redemption && /§|ILCS|MCL|IC |G\.S\.|R\.C\.|T\.C\.A\.|P\.S\./.test(r.redemption.basis), `${r.id} cites a statute`);
+      const t = r.redemption;
+      assert(t.periodMonths >= 0 && t.periodMonths <= 48 && t.premiumFirstYearPct >= 0 && t.premiumFirstYearPct <= 0.5, `${r.id} figures in range`);
+      if (!t.postSaleRedemption) assert.equal(t.periodMonths, 0, `${r.id}: no redemption means no wait`);
+    }
+    assert.equal(resolveCountyRules("New Jersey", "Camden County").id, "nj-generic");
+    assert.equal(resolveCountyRules("OH", "Cuyahoga").redemption?.postSaleRedemption, false, "Ohio sheriff sales end redemption at confirmation");
+    assert.equal(resolveCountyRules("ZZ", "Nowhere").review, null, "the unverified fallback claims no review");
+    const tx = resolveCountyRules("TX", "Harris").redemption!;
+    assert.equal(redemptionPremiumPct(tx, 6), 0.25, "Texas premium is 25% in year one");
+    assert.equal(redemptionPremiumPct(tx, 18), 0.5, "Texas premium is 50% in year two, not 75%");
+    // Lien states: the max bid is the foreclose case, and no deed-style redeemed profit is shown
+    const azBid = computeParcelBid({ ...bidRow, state: "AZ", county: "Maricopa" }, bidDefaults);
+    assert.equal(azBid.maxBidStatus, "provisional");
+    assert(azBid.maxBidReasons.some((r) => /Tax lien state/.test(r)), "lien states explain what the max bid means");
+    assert.equal(azBid.redemptionOutlook.redeemedProfitAtMaxBid, null, "no redeemed profit on a property max bid for a lien");
+    assert.equal(azBid.redemptionOutlook.premiumIsMaximum, true, "bid-down rate is flagged as a ceiling");
+    assert.equal(azBid.redemptionOutlook.saleType, "tax_lien");
+  }
 
   // Holdings
   assert.equal(parseSaleDate("07/07/2026"), "2026-07-07");
