@@ -1,23 +1,23 @@
 :root {
-  --ink: #101828;
-  --ink-soft: #344054;
-  --paper: #f5f6f8;
+  --ink: #0b1220;
+  --ink-soft: #334155;
+  --paper: #f6f7f9;
   --paper-2: #ffffff;
-  --line: #e4e7ec;
+  --line: #e6e8ec;
   --line-strong: #d0d5dd;
-  --fog: #667085;
-  --accent: #0e6b55;
-  --accent-soft: #e8f3ef;
-  --map: #2f5aa8;
+  --fog: #64748b;
+  --accent: #047857;
+  --accent-soft: #ecfdf5;
+  --map: #2563eb;
   --warn: #a15c07;
   --danger: #b42318;
   --font-display: var(--font-inter), "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-body: var(--font-inter), "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --radius: 10px;
+  --radius: 12px;
   --radius-sm: 8px;
   --shadow-soft: 0 1px 2px rgba(16, 24, 40, 0.05);
   --shadow-pop: 0 12px 32px rgba(16, 24, 40, 0.12), 0 2px 6px rgba(16, 24, 40, 0.06);
-  --focus: 0 0 0 3px rgba(14, 107, 85, 0.22);
+  --focus: 0 0 0 3px rgba(4, 120, 87, 0.22);
 }
 
 * {
@@ -89,7 +89,7 @@ textarea {
 }
 
 .btn-primary:hover {
-  background: #0b5a47;
+  background: #065f46;
 }
 
 .btn-ghost {
@@ -128,7 +128,7 @@ textarea {
 
 .tag-ok,
 .pill-mint {
-  color: #0b5a47;
+  color: #065f46;
   background: var(--accent-soft);
 }
 

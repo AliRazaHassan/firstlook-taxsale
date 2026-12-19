@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { AppNotification, NotificationTarget } from "@/lib/engine";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useApp } from "../AppContext";
+import { MODULE_TITLES } from "./OsNav";
 import styles from "../app.module.css";
 
 /** Brand, runtime status, notifications and the list-wide export actions. */
@@ -12,8 +13,8 @@ export function TopBar() {
   const {
     data,
     loading,
-    runtimeCapabilities,
     loadDemo,
+    osModule,
     filtered,
     exportCsv,
     setOsModule,
@@ -51,23 +52,23 @@ export function TopBar() {
     void exportCsv(kind);
   }
 
-  const aiReady = runtimeCapabilities?.aiConcierge === "configured";
-  const cloud = runtimeCapabilities?.database === "configured";
+  const heading = MODULE_TITLES[osModule];
 
   return (
     <header className={styles.topbar}>
       <div className={styles.left}>
         <Link href="/" className={styles.brand} aria-label="FirstLook home">
-          <span className={styles.brandMark} aria-hidden="true">F</span>
+          <span className={styles.brandMark} aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="16" height="16">
+              <path d="M5 15V5h9M5 10h6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
           FirstLook
         </Link>
-        <span className={styles.brandTag}>Bid discipline</span>
-        {runtimeCapabilities ? (
-          <span className={styles.statusChip} title={`${aiReady ? "AI ready" : "AI fallback"} · ${cloud ? "cloud persistence" : "local workspace"}`}>
-            <i className={aiReady ? styles.statusOn : styles.statusOff} aria-hidden="true" />
-            {aiReady ? "AI ready" : "AI fallback"} · {cloud ? "cloud persistence" : "local workspace"}
-          </span>
-        ) : null}
+        <div className={styles.pageTitle}>
+          <span>{heading.group}</span>
+          <strong>{heading.title}</strong>
+        </div>
       </div>
       <div className={styles.actions}>
         <button className="btn btn-ghost" onClick={() => void loadDemo()} disabled={loading}>

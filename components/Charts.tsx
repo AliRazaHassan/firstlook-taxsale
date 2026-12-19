@@ -35,7 +35,7 @@ export function FunnelChart({ total, lookFirst, skipped, flagged }: FunnelProps)
           width={lookW}
           height="26"
           rx="6"
-          fill="#0e6b55"
+          fill="#047857"
           className="chart-bar-grow"
         />
         <text x="34" y="72" fontSize="12" fontWeight="600" fill="#fff">
@@ -104,7 +104,7 @@ export function ScoreBars({ properties }: ScoreBarsProps) {
                 width={w}
                 height="14"
                 rx="4"
-                fill={p.lookAtFirst ? "#0e6b55" : "#84adda"}
+                fill={p.lookAtFirst ? "#047857" : "#84adda"}
                 className="chart-bar-grow"
                 style={{ animationDelay: `${i * 0.05}s` }}
               />
@@ -158,14 +158,14 @@ export function BidGauge({ cryOut, maxBid, address }: BidGaugeProps) {
               x2={24 + (312 * maxPct) / 100}
               y1="24"
               y2="58"
-              stroke="#0e6b55"
+              stroke="#047857"
               strokeWidth="3"
             />
             <text
               x={Math.min(280, 24 + (312 * maxPct) / 100 - 10)}
               y="20"
               fontSize="10"
-              fill="#0e6b55"
+              fill="#047857"
               fontWeight="700"
             >
               MAX
@@ -175,7 +175,7 @@ export function BidGauge({ cryOut, maxBid, address }: BidGaugeProps) {
         <text x="24" y="82" fontSize="11" fill="#667085">
           Cry-out ${Math.round(cryOut).toLocaleString()}
         </text>
-        <text x="210" y="82" fontSize="11" fill="#0e6b55" fontWeight="600">
+        <text x="210" y="82" fontSize="11" fill="#047857" fontWeight="600">
           Max {maxBid != null ? `$${Math.round(maxBid).toLocaleString()}` : "—"}
         </text>
       </svg>
@@ -197,7 +197,7 @@ export function WorkflowDiagram() {
         <path
           d="M40 20 H760"
           fill="none"
-          stroke="#0e6b55"
+          stroke="#047857"
           strokeWidth="2"
           strokeDasharray="6 8"
           className="flow-dash"
@@ -246,7 +246,7 @@ export function SparkBars({ values, label }: SparklineProps) {
               width={barW}
               height={bh}
               rx="4"
-              fill={i === values.length - 1 ? "#0e6b55" : "#c6ddd4"}
+              fill={i === values.length - 1 ? "#047857" : "#c6ddd4"}
               className="chart-bar-grow"
               style={{ animationDelay: `${i * 0.04}s` }}
             />
