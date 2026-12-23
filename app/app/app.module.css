@@ -1078,3 +1078,12 @@
 .tabRow{grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}
 .tabRow :global(.btn){white-space:nowrap}
 .dropZone{text-align:center;padding:.75rem}
+
+.watchList{list-style:none;margin:.35rem 0;padding:0;display:grid;gap:.3rem}
+.watchList li{display:grid;gap:.05rem}
+.watchList a{color:#245e42;font-weight:650;text-decoration:none}
+.watchList a:hover{text-decoration:underline}
+.watchList span{font-size:.72rem}
+.watchHint{font-size:.76rem;line-height:1.4;margin:.4rem 0 0;padding:.45rem .6rem;border-radius:7px}
+.watchHint[data-covered="yes"]{background:#e5f3eb;color:#245e42;border:1px solid #bddcc9}
+.watchHint[data-covered="no"]{background:#fffaf0;color:#72530b;border:1px solid #ead38d}

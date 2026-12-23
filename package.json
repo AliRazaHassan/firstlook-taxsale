@@ -14,7 +14,8 @@
     "prebuild": "npm run qa && npm run qa:routes && npm audit --audit-level=high",
     "qa:routes": "node --import tsx scripts/qa-routes.ts",
     "qa:alerts-db": "node --import tsx scripts/qa-alerts-db.ts",
-    "qa:accounts-db": "node --import tsx scripts/qa-accounts-db.ts"
+    "qa:accounts-db": "node --import tsx scripts/qa-accounts-db.ts",
+    "qa:watch-db": "node --import tsx scripts/qa-watch-db.ts"
   },
   "engines": {
     "node": ">=20"

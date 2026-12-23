@@ -60,3 +60,7 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/firstlook
         run: npm run qa:accounts-db
+      - name: County Watch against Postgres
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/firstlook
+        run: npm run qa:watch-db

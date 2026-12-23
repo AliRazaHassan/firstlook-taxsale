@@ -10,6 +10,8 @@ import { addMonths, holdingTimeline, holdingsCsv, holdingsSummary, mergeHoldings
 import { lienInterestPct } from "../lib/engine/maxBid";
 import { setLotRate, newAuctionSession, lotFor } from "../lib/engine/auction";
 import { parsePercentInput, rateText } from "../lib/format";
+import { displayCounty, matchWatchCounty, WATCH_COUNTIES } from "../lib/watch/counties";
+import { diffSignals, extractListLinks, extractSaleDates, hasNews, mergeSignals, newListEmail, pageSignals, verifyWatchUnsubscribe, watchConfirmEmail, watchUnsubscribeSignature } from "../lib/watch/core";
 import {
   applyMapping,
   headerSignature,
@@ -966,6 +968,73 @@ async function run() {
     assert(Number.isNaN(parsePercentInput("abc") as number));
     assert.equal(rateText(0.015, 6), "1.5% per 6 months");
     assert.equal(rateText(0.03, 12), "3% a year");
+  }
+
+  // County Watch worker: county matching, reading a county page, what counts as news, emails
+  {
+    assert.equal(WATCH_COUNTIES.length, 5, "five counties to start");
+    assert.equal(new Set(WATCH_COUNTIES.map((w) => w.id)).size, 5);
+    for (const w of WATCH_COUNTIES) assert.match(w.sourceUrl, /^https:\/\//, `${w.id} uses https`);
+    assert.equal(matchWatchCounty("Fulton County", "Georgia")?.id, "ga-fulton");
+    assert.equal(matchWatchCounty(" harris ", "tx")?.id, "tx-harris");
+    assert.equal(matchWatchCounty("Cook", "IL")?.id, "il-cook");
+    assert.equal(matchWatchCounty("Cook", "GA"), null, "same name, other state");
+    assert.equal(matchWatchCounty("Clayton", "GA"), null, "not covered yet");
+    assert.equal(displayCounty("  fulton   county "), "Fulton");
+    assert.equal(displayCounty("st. lucie"), "St. Lucie");
+
+    const now = new Date("2026-12-23T12:00:00Z");
+    const fulton = WATCH_COUNTIES.find((w) => w.id === "ga-fulton")!;
+    const page1 = `<html><body><script>var x="/fake.pdf";</script>
+      <h2>Sheriff's January 6, 2027 Tax / Levy Sale</h2>
+      <p>Last sale was held December 1, 2026.</p>
+      <a href="/-/media/Sheriff/January-2027-Tax-Sale-List.pdf">January 2027 Tax Sale List</a>
+      <a href='https://fultoncountyga.gov/-/media/Sheriff/Excess-Funds.pdf'>Excess funds application</a>
+      <a href="/-/media/Sheriff/Employee-Handbook.pdf">Handbook</a>
+      <a href="mailto:sheriff@example.gov">Email us</a>
+      <a href="/news">News</a>
+      <p>Pay your taxes by 03/15/2027 to avoid penalties.</p>
+    </body></html>`;
+    const links1 = extractListLinks(page1, fulton.sourceUrl, fulton);
+    assert.deepEqual(links1.map((l) => l.url), [
+      "https://fultoncountyga.gov/-/media/Sheriff/January-2027-Tax-Sale-List.pdf",
+    ], "only sale-list document links, resolved against the page; excess-funds form, handbook, mailto and plain pages left out");
+    assert.equal(links1[0].text, "January 2027 Tax Sale List");
+    assert.deepEqual(extractSaleDates(page1, now), ["2027-01-06"], "future sale dates only; past sale and a payment deadline left out");
+    assert.deepEqual(extractSaleDates("<p>Auction on 2/3/2027 at 10am</p><p>sale: February 30, 2027</p>", now), ["2027-02-03"], "numeric dates read; impossible dates dropped");
+    assert.deepEqual(extractSaleDates("<p>The sale is set for June 1, 2029.</p>", now), [], "more than about 13 months out is not a sale announcement");
+
+    const harris = WATCH_COUNTIES.find((w) => w.id === "tx-harris")!;
+    const hLinks = extractListLinks('<a href="/Property/listings/taxsalelisting">List of Sale Properties</a><a href="/Property/Search">Search</a>', harris.sourceUrl, harris);
+    assert.deepEqual(hLinks.map((l) => l.url), ["https://www.hctax.net/Property/listings/taxsalelisting"], "a county's own list page counts via its pattern");
+
+    const first = pageSignals(page1, fulton.sourceUrl, fulton, now);
+    assert.equal(hasNews(diffSignals(first, first)), false, "same page twice is no news");
+    const page2 = page1.replace("</body>", `<h2>Sheriff's February 3, 2027 Tax Sale</h2><a href="/-/media/Sheriff/February-2027-Tax-Sale-List.xlsx">February 2027 Tax Sale List (Excel)</a></body>`);
+    const second = pageSignals(page2, fulton.sourceUrl, fulton, now);
+    const change = diffSignals(first, second);
+    assert.deepEqual(change.newLinks.map((l) => l.text), ["February 2027 Tax Sale List (Excel)"]);
+    assert.deepEqual(change.newSaleDates, ["2027-02-03"]);
+    const shrunk = pageSignals(page2.replace(/<a href="\/-\/media\/Sheriff\/January[^]*?<\/a>/, ""), fulton.sourceUrl, fulton, now);
+    assert.equal(diffSignals(second, shrunk).newLinks.length, 0, "a link that goes away is not news");
+    const merged = mergeSignals(second, shrunk);
+    assert.equal(diffSignals(merged, second).newLinks.length, 0, "a link that comes back is not news twice");
+
+    const mail = newListEmail(fulton, change, { app: "https://app.example/app", unsubscribe: "https://app.example/api/monitor/unsubscribe?w=7&sig=x" });
+    assert.match(mail.subject, /^Fulton County, GA: a new list file and a sale date \(February 3, 2027\) posted$/);
+    assert.match(mail.text, /February-2027-Tax-Sale-List\.xlsx/);
+    assert.match(mail.text, /cannot promise it caught every change/);
+    assert.match(mail.html, /Stop County Watch emails for Fulton County, GA/);
+    const evil = newListEmail(fulton, { newLinks: [{ url: "https://x.example/a.pdf", text: '<img src=x onerror="alert(1)">' }], newSaleDates: [] }, { app: "a", unsubscribe: "b" });
+    assert.doesNotMatch(evil.html, /<img/, "link text from county pages is escaped");
+    assert.match(watchConfirmEmail("Clayton County, GA", null, { confirm: "https://c" }).text, /does not check Clayton County, GA automatically yet/);
+    assert.match(watchConfirmEmail("Cook County, IL", matchWatchCounty("Cook", "IL"), { confirm: "https://c" }).text, /Cook County Treasurer page daily/);
+
+    const sig = watchUnsubscribeSignature(7, "s3cret");
+    assert.equal(verifyWatchUnsubscribe(7, sig, "s3cret"), true);
+    assert.equal(verifyWatchUnsubscribe(8, sig, "s3cret"), false);
+    assert.equal(verifyWatchUnsubscribe(7, sig, undefined), false);
+    assert.notEqual(sig, unsubscribeSignature(7, "s3cret"), "watch and deadline-alert unsubscribe links are not interchangeable");
   }
 
   console.log("FirstLook QA: all deterministic regression checks passed.");
