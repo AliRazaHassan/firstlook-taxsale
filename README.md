@@ -37,7 +37,7 @@ FirstLook automates: rank → walk-away max bid → county rules → diligence c
 - **County list import**: upload the county's own CSV, TSV or TXT (title lines above the header are skipped, any delimiter) and review a column mapping before research; county/state can be set for the whole list; "$1,234.56" amounts and tax-year ranges are normalized; rows with no parcel, duplicates, bad amounts or no address are set aside with the line number and reason; mappings are remembered per column layout; lists over 100 rows are researched in batches of 100
 - **Parcel risk flags**: every parcel is checked for problems that make it worthless or unbuyable, read from the list wording, owner name, value, geocode and tract data: common areas, easements and drainage land, slivers, possible landlocked lots, partial interests, mobile homes, government, association, utility and religious owners, estates, lenders, one owner with many parcels, bids above value, values far off the neighborhood, unverified locations and thin buyer pools. Each flag says skip, verify or note, with the evidence and the next step; parcels flagged skip are left out of Look first and the bid sheet. Liens, access, condition, flood zone and environmental risk are always listed as not checked, with links
 - CSV template download
-- County watch persistence when `DATABASE_URL` is configured
+- **County Watch**: register a county and confirm from your inbox; once a day FirstLook reads the official tax sale pages of Fulton GA, Harris TX, Maricopa AZ, Cook IL and Wayne MI and emails confirmed watchers when a new list file or sale date appears. Other counties are saved and only registered until they are added (see County Watch below)
 - Research-session persistence API
 - Fail-safe jurisdiction rules: unknown counties never inherit another state's rule pack
 - Evidence-aware valuation confidence (ACS tract data is not treated as property comps)
@@ -57,7 +57,17 @@ npm run dev
 
 ## Production configuration
 
-Set `DATABASE_URL` to a PostgreSQL database (Render Postgres or compatible). The app creates its minimal watch/session tables on first use. County-watch registration is persisted only when the database is configured. Emails about new county lists are not sent: that needs a county ingestion worker.
+Set `DATABASE_URL` to a PostgreSQL database (Render Postgres or compatible). The app creates its minimal watch/session tables on first use. County-watch registration is persisted only when the database is configured; County Watch emails also need the email settings below.
+
+### County Watch
+
+1. In the Watch tab the user enters an email, county and state. The watch is saved as pending and a confirmation link is emailed (at most one every 10 minutes per watch; at most 20 counties per email). Nothing else is sent until the link is opened. The Watch tab says plainly which counties are checked and that any other county is only registered for now.
+2. Once a day, `POST /api/monitor/run` (same workflow and cron secret as email alerts) reads each covered county's official page (`lib/watch/counties.ts`), finds list files (PDF, CSV, Excel) and sale dates written next to "sale" or "auction", and compares them with the last check. The first successful read is the baseline; after that, new links or new upcoming sale dates are emailed to the county's confirmed watchers, with the county page link and an unsubscribe link (`List-Unsubscribe` headers too).
+3. The run's JSON reports each county as `baseline`, `no-change`, `news` or `failed`; counties failing 3 or more days running are listed under `failing` and their page URL needs checking. The Watch tab shows "page not readable lately" for them.
+
+Adding a county: add an entry to `WATCH_COUNTIES` with the county's own tax sale page (and a `listLinkPattern` if its list is a web page rather than a file), then add a fixture check in `scripts/qa.ts`. Watches already saved for that county are linked on the next run.
+
+The worker reads public pages only and does not parse parcel rows: the email says a list was posted, and the user imports it in FirstLook. A daily check can miss a change, and the emails say so.
 
 ### Email alerts
 

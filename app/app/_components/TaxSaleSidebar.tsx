@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { money } from "@/lib/format";
+import { matchWatchCounty, watchCountyLabel, WATCH_COUNTIES } from "@/lib/watch/counties";
 import { normalizeBidDefaults } from "../model";
 import { useApp } from "../AppContext";
 import styles from "../app.module.css";
@@ -225,24 +227,33 @@ export function TaxSaleSidebar() {
       {sideTab === "watch" ? (
         <>
           <h2>County watch</h2>
-          <div className={styles.trustNotice}>
-            <strong>{runtimeCapabilities?.countyWatchRegistration === "persistent" ? "Registration storage ready" : runtimeCapabilities ? "Watch registration not active" : "Checking backend…"}</strong>
-            <span>{runtimeCapabilities?.countyWatchRegistration === "persistent"
-              ? "Registrations are saved. Emails about new county lists are not sent yet; deadline emails are set up from the bell."
-              : runtimeCapabilities ? "Database persistence is not connected, so FirstLook will not accept a watch that cannot be saved." : "Reading runtime capability state…"}</span>
+          <WatchCoverage
+            storage={runtimeCapabilities ? runtimeCapabilities.countyWatchRegistration : null}
+            delivery={runtimeCapabilities?.alertDelivery ?? null}
+          />
+          <div className="field">
+            <label htmlFor="watch-email">Email</label>
+            <input id="watch-email" type="email" autoComplete="email" disabled={runtimeCapabilities?.countyWatchRegistration !== "persistent"} value={watchEmail} onChange={(e) => setWatchEmail(e.target.value)} />
           </div>
           <div className="field">
-            <label>Email</label>
-            <input disabled={runtimeCapabilities?.countyWatchRegistration !== "persistent"} value={watchEmail} onChange={(e) => setWatchEmail(e.target.value)} />
+            <label htmlFor="watch-county">County</label>
+            <input id="watch-county" disabled={runtimeCapabilities?.countyWatchRegistration !== "persistent"} value={watchCounty} onChange={(e) => setWatchCounty(e.target.value)} />
           </div>
           <div className="field">
-            <label>County</label>
-            <input disabled={runtimeCapabilities?.countyWatchRegistration !== "persistent"} value={watchCounty} onChange={(e) => setWatchCounty(e.target.value)} />
+            <label htmlFor="watch-state">State</label>
+            <input id="watch-state" disabled={runtimeCapabilities?.countyWatchRegistration !== "persistent"} value={watchState} onChange={(e) => setWatchState(e.target.value)} />
           </div>
-          <div className="field">
-            <label>State</label>
-            <input disabled={runtimeCapabilities?.countyWatchRegistration !== "persistent"} value={watchState} onChange={(e) => setWatchState(e.target.value)} />
-          </div>
+          {watchCounty.trim().length > 1 && watchState.trim().length > 1 ? (
+            matchWatchCounty(watchCounty, watchState) ? (
+              <p className={styles.watchHint} data-covered="yes">
+                {runtimeCapabilities?.alertDelivery === "email"
+                  ? "Checked daily: you get an email when this county posts a new list or sale date."
+                  : "On the daily check list, but this site cannot send email yet: the watch is only registered until it can."}
+              </p>
+            ) : (
+              <p className={styles.watchHint} data-covered="no">Not checked automatically yet. The watch is saved and only registered for now; emails start once this county is added.</p>
+            )
+          ) : null}
           <button
             className="btn btn-primary"
             style={{ width: "100%", marginTop: "0.8rem" }}
@@ -266,5 +277,68 @@ export function TaxSaleSidebar() {
         </span>
       </div>
     </aside>
+  );
+}
+
+type CoverageStatus = Record<string, { lastOkAt: string | null; changedAt: string | null; failing: boolean }>;
+
+function daysAgo(iso: string): string {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+}
+
+/** What County Watch really does on this site: which counties are read, and whether emails go out. */
+function WatchCoverage({ storage, delivery }: { storage: "persistent" | "disabled" | null; delivery: string | null }) {
+  const [status, setStatus] = useState<CoverageStatus | null>(null);
+  useEffect(() => {
+    if (storage !== "persistent") return;
+    let alive = true;
+    fetch("/api/monitor")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (alive && json?.status) setStatus(json.status as CoverageStatus);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [storage]);
+
+  let headline: string;
+  let body: string;
+  if (storage === null) {
+    headline = "Checking backend…";
+    body = "Reading what this site has switched on.";
+  } else if (storage !== "persistent") {
+    headline = "Watch is not active on this site";
+    body = "No database is connected, so a watch cannot be saved and no emails are sent.";
+  } else if (delivery !== "email") {
+    headline = "Watch only registers for now";
+    body = "Watches are saved, but this site has no email provider yet, so no emails go out. Emails will come once it is set up.";
+  } else {
+    headline = `Emails for ${WATCH_COUNTIES.length} counties so far`;
+    body = "FirstLook reads these counties' official tax sale pages once a day and emails confirmed watchers when a new list file or sale date appears. Any other county is saved and only registered for now; emails start once it is added.";
+  }
+
+  return (
+    <div className={styles.trustNotice} role="note">
+      <strong>{headline}</strong>
+      <span>{body}</span>
+      <ul className={styles.watchList}>
+        {WATCH_COUNTIES.map((w) => {
+          const s = status?.[w.id];
+          return (
+            <li key={w.id}>
+              <a href={w.sourceUrl} target="_blank" rel="noreferrer">{watchCountyLabel(w)}</a>
+              <span>
+                {w.cadence}
+                {s?.failing ? " · page not readable lately" : s?.lastOkAt ? ` · checked ${daysAgo(s.lastOkAt)}` : ""}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <span>We email only after you confirm from your inbox. Check the county page before any sale: a daily check can miss a change.</span>
+    </div>
   );
 }
