@@ -1,7 +1,9 @@
 "use client";
 
 import { RiskPanel } from "@/components/RiskPanel";
-import { money, pct } from "@/lib/format";
+import { useState } from "react";
+import type { LienOutlook } from "@/lib/engine/types";
+import { money, parsePercentInput, pct, rateText } from "@/lib/format";
 import { ARV_SOURCE_LABEL, REHAB_SOURCE_LABEL } from "../model";
 import { useApp } from "../AppContext";
 import styles from "../app.module.css";
@@ -164,8 +166,21 @@ export function ParcelDetail() {
             <div className={styles.screeningActions}>
               <button type="button" onClick={() => setOsModule("comps")}>Verify comps</button>
               <button type="button" onClick={() => setOsModule("rehab")}>Itemize rehab</button>
-              {valuationOverrides[selected.parcel_id] ? (
-                <button type="button" onClick={() => updateValuationOverride(selected.parcel_id, null, `Max bid for ${selected.cleanAddress} reset to the modeled ARV and default rehab`)}>Reset to modeled</button>
+              {valuationOverrides[selected.parcel_id]?.arv != null || valuationOverrides[selected.parcel_id]?.rehab != null ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateValuationOverride(
+                      selected.parcel_id,
+                      valuationOverrides[selected.parcel_id]?.lienRatePct != null
+                        ? { arv: undefined, arvSource: undefined, arvConfidence: undefined, rehab: undefined, rehabSource: undefined }
+                        : null,
+                      `Max bid for ${selected.cleanAddress} reset to the modeled ARV and default rehab`,
+                    )
+                  }
+                >
+                  Reset to modeled
+                </button>
               ) : null}
             </div>
           </div>
@@ -180,11 +195,24 @@ export function ParcelDetail() {
                   <span>
                     If not redeemed: the max bid assumes you carry the property {selected.redemptionOutlook.periodMonths} months of redemption plus {selected.redemptionOutlook.clearTitleMonths} months to clear title before rehab and resale.
                   </span>
-                  {selected.redemptionOutlook.saleType === "tax_lien" ? (
+                  {selected.redemptionOutlook.lien ? (
+                    <LienRate
+                      key={selected.parcel_id}
+                      lien={selected.redemptionOutlook.lien}
+                      onSave={(rate) =>
+                        updateValuationOverride(
+                          selected.parcel_id,
+                          { lienRatePct: rate ?? undefined },
+                          rate == null
+                            ? `Rate for ${selected.cleanAddress} cleared: back to the ${selected.redemptionOutlook?.lien?.kind === "county-set" ? "state default" : "legal maximum"}`
+                            : `Rate for ${selected.cleanAddress} set to ${rateText(rate, selected.redemptionOutlook?.lien?.periodMonths ?? 12)}`,
+                        )
+                      }
+                    />
+                  ) : selected.redemptionOutlook.saleType === "tax_lien" ? (
                     <span>
                       If redeemed: you get the lien amount back plus interest of {selected.redemptionOutlook.premiumIsMaximum ? "up to " : ""}
                       {pct(selected.redemptionOutlook.premiumPctFirstYear)} a year on what you paid for the lien, not on this max bid.
-                      {selected.redemptionOutlook.premiumIsMaximum ? " That is the legal maximum; competitive bidding usually wins at a much lower rate." : ""}
                     </span>
                   ) : (
                     <span>
@@ -239,5 +267,63 @@ export function ParcelDetail() {
         <p className="muted">Select a property to inspect.</p>
       )}
     </aside>
+  );
+}
+
+/** Tax lien sales: the rate the user won or expects to win, and what a redemption pays at it. */
+function LienRate({ lien, onSave }: { lien: LienOutlook; onSave: (rate: number | null) => void }) {
+  const [text, setText] = useState(lien.rateSource === "yours" ? String(+(lien.ratePct * 100).toFixed(3)) : "");
+  const [error, setError] = useState<string | null>(null);
+
+  function save() {
+    const v = parsePercentInput(text);
+    if (v != null && Number.isNaN(v)) {
+      setError("Enter a number, for example 3 for 3%.");
+      return;
+    }
+    if (v != null && lien.maxPct != null && v > lien.maxPct) {
+      setError(`The legal maximum is ${rateText(lien.maxPct, lien.periodMonths)}.`);
+      return;
+    }
+    setError(null);
+    const current = lien.rateSource === "yours" ? lien.ratePct : null;
+    if (v === current) return;
+    onSave(v);
+  }
+
+  const atRate =
+    lien.rateSource === "yours"
+      ? `at your ${rateText(lien.ratePct, lien.periodMonths)}`
+      : lien.rateSource === "legal-max"
+        ? `at the ${rateText(lien.ratePct, lien.periodMonths)} legal maximum. Winning rates are usually far lower: enter yours`
+        : `at the ${rateText(lien.ratePct, lien.periodMonths)} state default. Your county may set another rate: enter it`;
+
+  return (
+    <span style={{ display: "grid", gap: "0.4rem" }}>
+      <span>
+        If redeemed after 12 months: about <strong>{money(lien.interestAt12Months)}</strong> interest on the {money(lien.amount)} lien, {atRate}.
+      </span>
+      <label style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", fontWeight: 600 }}>
+        {lien.label}
+        <input
+          inputMode="decimal"
+          aria-label={lien.label}
+          value={text}
+          placeholder={lien.maxPct != null ? `max ${+(lien.maxPct * 100).toFixed(2)}` : "%"}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+          }}
+          style={{ width: "6.5rem", font: "inherit", fontSize: "16px", padding: "0.3rem 0.5rem", border: "1px solid var(--line-strong)", borderRadius: 8 }}
+        />
+        <span aria-hidden="true">%</span>
+      </label>
+      {error ? (
+        <span role="alert" style={{ color: "var(--danger)" }}>
+          {error}
+        </span>
+      ) : null}
+    </span>
   );
 }

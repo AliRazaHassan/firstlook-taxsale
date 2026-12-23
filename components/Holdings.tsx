@@ -8,13 +8,15 @@ import {
   holdingsSummary,
   mergeHoldings,
   newHolding,
+  isLienHolding,
+  setHoldingRate,
   setStage,
   sortHoldings,
   type Holding,
   type HoldingStage,
 } from "@/lib/engine";
 import { HOLDINGS_EVENT, loadHoldings, saveHoldings } from "@/lib/client/holdingsStore";
-import { money } from "@/lib/format";
+import { money, parsePercentInput, rateText } from "@/lib/format";
 import styles from "./Holdings.module.css";
 
 const URGENCY_CLASS = {
@@ -27,7 +29,19 @@ const URGENCY_CLASS = {
 const URGENCY_LABEL = { overdue: "Overdue", soon: "Due soon", waiting: "Waiting", done: "Closed" } as const;
 
 /** Stages a holding can move to next, with the label of the button that moves it. */
-function nextStages(stage: HoldingStage, redeemable: boolean): Array<[HoldingStage, string]> {
+function nextStages(stage: HoldingStage, redeemable: boolean, lien = false): Array<[HoldingStage, string]> {
+  if (lien) {
+    switch (stage) {
+      case "redemption":
+        return [["redeemed", "Owner redeemed"], ["quiet-title", "Foreclosure / deed application filed"]];
+      case "quiet-title":
+        return [["clear", "Deed received, title clear"]];
+      case "clear":
+        return [["sold", "Sold"]];
+      default:
+        return [];
+    }
+  }
   switch (stage) {
     case "redemption":
       return redeemable
@@ -42,6 +56,12 @@ function nextStages(stage: HoldingStage, redeemable: boolean): Array<[HoldingSta
     default:
       return [];
   }
+}
+
+function stageLabel(stage: HoldingStage, lien: boolean): string {
+  if (lien && stage === "quiet-title") return "Foreclosure / deed application filed";
+  if (lien && stage === "clear") return "Deed received, title clear";
+  return STAGE_LABEL[stage];
 }
 
 function parseAmount(text: string): number | null {
@@ -118,6 +138,18 @@ export function Holdings() {
     }
   }
 
+  function updateRate(h: Holding, text: string) {
+    const v = parsePercentInput(text);
+    if (v != null && Number.isNaN(v)) return setError("Enter the rate as a number, for example 3 for 3%.");
+    const t = holdingTimeline(h);
+    if (v != null && t.rateInUse?.maxPct != null && v > t.rateInUse.maxPct) {
+      return setError(`The legal maximum is ${rateText(t.rateInUse.maxPct, t.rateInUse.periodMonths)}.`);
+    }
+    setError(null);
+    if ((h.ratePct ?? null) === v) return;
+    commit(list.map((x) => (x.id === h.id ? setHoldingRate(x, v) : x)));
+  }
+
   function updateNotes(id: string, notes: string) {
     commit(list.map((x) => (x.id === id ? { ...x, notes: notes.slice(0, 2000) } : x)));
   }
@@ -157,7 +189,7 @@ export function Holdings() {
         <div><span>Open</span><strong>{summary.open}</strong></div>
         <div><span>Needs action</span><strong className={summary.needsAction ? styles.alert : undefined}>{summary.needsAction}</strong></div>
         <div><span>Capital tied up</span><strong>{money(summary.capitalDeployed)}</strong></div>
-        <div><span>Premium if redeemed today</span><strong>{money(summary.premiumIfAllRedeemedToday)}</strong></div>
+        <div><span>Premium / interest if redeemed today</span><strong>{money(summary.premiumIfAllRedeemedToday)}</strong></div>
         <div><span>Realized gain (before costs)</span><strong>{money(summary.realizedGain)}</strong></div>
       </div>
 
@@ -168,6 +200,7 @@ export function Holdings() {
           {sorted.map((h) => {
             const t = holdingTimeline(h);
             const redeemable = h.terms?.postSaleRedemption === true;
+            const lien = isLienHolding(h);
             const isPending = pending?.id === h.id;
             return (
               <li key={h.id} className={styles.card} aria-label={h.address}>
@@ -178,7 +211,7 @@ export function Holdings() {
                   </div>
                   <div className={styles.tags}>
                     <span className={URGENCY_CLASS[t.urgency]}>{URGENCY_LABEL[t.urgency]}</span>
-                    <span className="pill pill-fog">{STAGE_LABEL[h.stage]}{h.stageDate && h.stage !== "redemption" ? ` · ${h.stageDate}` : ""}</span>
+                    <span className="pill pill-fog">{stageLabel(h.stage, lien)}{h.stageDate && h.stage !== "redemption" ? ` · ${h.stageDate}` : ""}</span>
                   </div>
                 </div>
 
@@ -187,7 +220,33 @@ export function Holdings() {
                 <dl className={styles.facts}>
                   {t.redemptionEnds ? <div><dt>Redemption ends</dt><dd>{t.redemptionEnds}</dd></div> : null}
                   {t.payoffIfRedeemedToday != null ? (
-                    <div><dt>If redeemed today</dt><dd>{money(t.payoffIfRedeemedToday)} <small>({money(t.premiumIfRedeemedToday)} premium)</small></dd></div>
+                    <div>
+                      <dt>If redeemed today</dt>
+                      <dd>
+                        {money(t.payoffIfRedeemedToday)} <small>({money(t.premiumIfRedeemedToday)} {lien ? "interest" : "premium"}
+                        {t.rateInUse && t.rateInUse.source !== "yours" ? ` at the ${t.rateInUse.source === "legal-max" ? "legal maximum" : "state default"}` : ""})</small>
+                      </dd>
+                    </div>
+                  ) : null}
+                  {t.rateInUse && !t.closed ? (
+                    <div>
+                      <dt>{t.rateInUse.label}</dt>
+                      <dd>
+                        <input
+                          key={`${h.id}:${h.ratePct ?? "none"}`}
+                          className={styles.rateInput}
+                          inputMode="decimal"
+                          aria-label={`${t.rateInUse.label} for ${h.address}`}
+                          defaultValue={t.rateInUse.source === "yours" ? String(+(t.rateInUse.pct * 100).toFixed(3)) : ""}
+                          placeholder={t.rateInUse.maxPct != null ? `max ${+(t.rateInUse.maxPct * 100).toFixed(2)}` : "%"}
+                          onBlur={(e) => updateRate(h, e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                          }}
+                        />{" "}
+                        %
+                      </dd>
+                    </div>
                   ) : null}
                   {t.titleTarget && !t.closed ? <div><dt>Clear title by (plan)</dt><dd>{t.titleTarget}</dd></div> : null}
                   {t.realizedGain != null ? <div><dt>Gain before costs</dt><dd>{money(t.realizedGain)}</dd></div> : null}
@@ -195,7 +254,7 @@ export function Holdings() {
 
                 {isPending && pending ? (
                   <div className={styles.stageForm}>
-                    <strong>{STAGE_LABEL[pending.stage]}</strong>
+                    <strong>{stageLabel(pending.stage, lien)}</strong>
                     <label>
                       Date
                       <input type="date" value={pending.date} onChange={(e) => setPending({ ...pending, date: e.target.value })} />
@@ -213,7 +272,7 @@ export function Holdings() {
                   </div>
                 ) : (
                   <div className={styles.actions}>
-                    {nextStages(h.stage, redeemable).map(([stage, label]) => (
+                    {nextStages(h.stage, redeemable, lien).map(([stage, label]) => (
                       <button key={stage} className="btn btn-ghost" onClick={() => startStage(h, stage)}>{label}</button>
                     ))}
                     <button className={`btn btn-ghost ${styles.remove}`} onClick={() => remove(h)}>Remove</button>

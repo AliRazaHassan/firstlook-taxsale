@@ -44,8 +44,26 @@ export type RedemptionTerms = {
    * rate that replaces the state default (MD), or a scale that starts lower (SC).
    */
   premiumIsMaximum?: boolean;
+  /**
+   * Lien sales where the buyer's own rate decides what a redemption pays: a rate bid down at the
+   * auction (AZ, IL, NJ) or a rate each county sets (MD). The user enters theirs; until then the
+   * model uses the legal maximum (bid-down) or the state default (county-set).
+   */
+  userRate?: UserRateTerms;
   /** Where the figures come from. */
   basis: string;
+};
+
+export type UserRateTerms = {
+  kind: "bid-down" | "county-set";
+  /** Legal ceiling per rate period, as a fraction; null when the law sets none to bid under. */
+  maxPct: number | null;
+  /** Months in one rate period: 12 for a yearly rate, 6 for Illinois' six-month penalty. */
+  periodMonths: number;
+  /** "monthly": each started month earns 1/periodMonths of the rate. "period": each started period earns the whole rate. */
+  accrual: "monthly" | "period";
+  /** What to ask the user for. */
+  label: string;
 };
 
 export const COUNTY_RULES: CountyRules[] = [

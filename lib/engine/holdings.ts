@@ -1,7 +1,7 @@
 import { stringify } from "csv-stringify/sync";
 import { z } from "zod";
 import { resolveCountyRules } from "./countyRules";
-import { redemptionPremiumPct } from "./maxBid";
+import { lienInterestPct, lienRateInUse, redemptionPremiumPct } from "./maxBid";
 
 /**
  * Holdings: parcels the user won, followed from the sale to a redemption payoff or a clear title
@@ -34,6 +34,16 @@ const RedemptionSnapshotSchema = z.object({
   premiumAdditionalYearPct: z.number().min(0).max(5),
   clearTitleMonths: z.number().min(0).max(120),
   clearTitleCost: Money,
+  premiumIsMaximum: z.boolean().optional(),
+  userRate: z
+    .object({
+      kind: z.enum(["bid-down", "county-set"]),
+      maxPct: z.number().min(0).max(1).nullable(),
+      periodMonths: z.number().int().min(1).max(12),
+      accrual: z.enum(["monthly", "period"]),
+      label: z.string().max(120),
+    })
+    .optional(),
   basis: z.string().max(2000),
 });
 
@@ -45,6 +55,10 @@ export const HoldingSchema = z.object({
   state: z.string().trim().max(40),
   saleDate: IsoDate,
   purchasePrice: Money,
+  /** Tax lien sales: the rate won at the auction, as a fraction per rate period; null until entered. */
+  ratePct: z.number().finite().min(0).max(1).nullable().optional(),
+  /** Sale type when added; older holdings may not have it. */
+  saleType: z.enum(["tax_deed", "tax_lien", "hybrid"]).optional(),
   /** Redemption terms as loaded when the parcel was added; null when none are loaded for the county. */
   terms: RedemptionSnapshotSchema.nullable(),
   stage: z.enum(HOLDING_STAGES),
@@ -101,7 +115,7 @@ function daysBetween(fromIso: string, toIso: string): number {
 }
 
 export function newHolding(
-  input: { parcel_id: string; address: string; county: string; state: string; saleDate: string; purchasePrice: number },
+  input: { parcel_id: string; address: string; county: string; state: string; saleDate: string; purchasePrice: number; ratePct?: number | null },
   now = new Date(),
 ): Holding {
   const saleDate = parseSaleDate(input.saleDate);
@@ -116,6 +130,8 @@ export function newHolding(
     state: input.state,
     saleDate,
     purchasePrice: Math.round(input.purchasePrice * 100) / 100,
+    ratePct: terms?.userRate && typeof input.ratePct === "number" && input.ratePct >= 0 ? cappedRate(input.ratePct, terms.userRate.maxPct) : null,
+    saleType: rules.saleType,
     terms,
     // With no post-sale redemption the buyer goes straight to clearing title.
     stage: terms && !terms.postSaleRedemption ? "quiet-title" : "redemption",
@@ -124,6 +140,27 @@ export function newHolding(
     notes: "",
     addedAt: now.toISOString(),
   });
+}
+
+function cappedRate(pct: number, maxPct: number | null): number {
+  return Math.round((maxPct != null ? Math.min(pct, maxPct) : pct) * 1_000_000) / 1_000_000;
+}
+
+/** Sets the rate won on a lien holding (null clears it). Rates above the legal maximum are capped. */
+export function setHoldingRate(holding: Holding, ratePct: number | null): Holding {
+  const rate = holdingUserRate(holding);
+  if (!rate) return holding;
+  if (ratePct != null && (!Number.isFinite(ratePct) || ratePct < 0)) throw new Error("Enter a rate of 0% or more.");
+  return HoldingSchema.parse({ ...holding, ratePct: ratePct == null ? null : cappedRate(ratePct, rate.maxPct) });
+}
+
+/** The holding's lien-rate terms, from its saved terms or (for holdings saved before rates existed) the current rule pack. */
+export function holdingUserRate(h: Holding) {
+  return h.terms?.userRate ?? (h.terms ? resolveCountyRules(h.state, h.county).redemption?.userRate : undefined) ?? null;
+}
+
+export function isLienHolding(h: Holding): boolean {
+  return (h.saleType ?? resolveCountyRules(h.state, h.county).saleType) === "tax_lien";
 }
 
 /** Adds holdings that are not already in the list (same parcel and sale date). */
@@ -170,6 +207,8 @@ export type HoldingTimeline = {
   /** Premium owed if the owner redeems today, and the total they would pay. */
   premiumIfRedeemedToday: number | null;
   payoffIfRedeemedToday: number | null;
+  /** Lien holdings with a rate model: the rate used and where it came from. Null otherwise. */
+  rateInUse: { pct: number; source: "yours" | "legal-max" | "state-default"; periodMonths: number; label: string; maxPct: number | null } | null;
   /** Realized gain before costs: proceeds less the purchase price. */
   realizedGain: number | null;
   closed: boolean;
@@ -186,12 +225,20 @@ export function holdingTimeline(h: Holding, now = new Date()): HoldingTimeline {
   const daysToRedemptionEnd = redemptionEnds ? daysBetween(today, redemptionEnds) : null;
   const monthsElapsed = Math.max(0, daysBetween(h.saleDate, today) / MONTH_DAYS);
   const inRedemption = h.stage === "redemption" && redeemable && daysToRedemptionEnd != null && daysToRedemptionEnd >= 0;
-  const premiumIfRedeemedToday =
-    inRedemption && t ? Math.round(h.purchasePrice * redemptionPremiumPct(t, Math.max(monthsElapsed, 0.01)) * 100) / 100 : null;
+  const userRate = holdingUserRate(h);
+  const rate = t && userRate ? lienRateInUse({ ...t, userRate }, h.ratePct) : null;
+  const rateInUse = rate && userRate ? { ...rate, periodMonths: userRate.periodMonths, label: userRate.label, maxPct: userRate.maxPct } : null;
+  const premiumPctToday = !t
+    ? 0
+    : rate && userRate
+      ? lienInterestPct(userRate, rate.pct, Math.max(monthsElapsed, 0.01))
+      : redemptionPremiumPct(t, Math.max(monthsElapsed, 0.01));
+  const premiumIfRedeemedToday = inRedemption && t ? Math.round(h.purchasePrice * premiumPctToday * 100) / 100 : null;
   const payoffIfRedeemedToday = premiumIfRedeemedToday != null ? h.purchasePrice + premiumIfRedeemedToday : null;
   const closed = h.stage === "redeemed" || h.stage === "sold";
   const realizedGain = closed && h.proceeds != null ? Math.round((h.proceeds - h.purchasePrice) * 100) / 100 : null;
 
+  const lien = isLienHolding(h);
   let nextStep: string;
   let urgency: HoldingTimeline["urgency"];
   if (h.stage === "redeemed") {
@@ -218,6 +265,15 @@ export function holdingTimeline(h: Holding, now = new Date()): HoldingTimeline {
   } else if (!redeemable) {
     nextStep = "No post-sale redemption here: start clearing title.";
     urgency = "soon";
+  } else if (lien && daysToRedemptionEnd != null && daysToRedemptionEnd < 0) {
+    nextStep = `You could act on this lien from ${redemptionEnds}: decide whether to start foreclosure (or apply for the deed) with your attorney, or keep holding. Check the deadline by which the lien must be acted on, or it can expire.`;
+    urgency = "overdue";
+  } else if (lien && daysToRedemptionEnd != null && daysToRedemptionEnd <= 60) {
+    nextStep = `Foreclosure / deed application opens ${redemptionEnds} (${daysToRedemptionEnd} days). Most liens redeem before then; line up the attorney and the required pre-suit notices.`;
+    urgency = "soon";
+  } else if (lien) {
+    nextStep = `Owner can redeem; the earliest you can foreclose or apply for the deed is ${redemptionEnds} (${daysToRedemptionEnd} days). Pay later-year taxes if your county lets you add them to the lien.`;
+    urgency = "waiting";
   } else if (daysToRedemptionEnd != null && daysToRedemptionEnd < 0) {
     nextStep = `Redemption ended ${redemptionEnds}. Send the barment notice (or start the state's title process) now.`;
     urgency = "overdue";
@@ -235,6 +291,7 @@ export function holdingTimeline(h: Holding, now = new Date()): HoldingTimeline {
     daysToRedemptionEnd,
     premiumIfRedeemedToday,
     payoffIfRedeemedToday,
+    rateInUse,
     realizedGain,
     closed,
     nextStep,
@@ -305,6 +362,7 @@ export function holdingsCsv(list: Holding[], now = new Date()): string {
         state: h.state,
         sale_date: h.saleDate,
         purchase_price: h.purchasePrice,
+        rate_won: t.rateInUse?.source === "yours" ? `${+(t.rateInUse.pct * 100).toFixed(3)}% ${t.rateInUse.periodMonths === 12 ? "a year" : `per ${t.rateInUse.periodMonths} months`}` : "",
         stage: STAGE_LABEL[h.stage],
         stage_date: h.stageDate ?? "",
         redemption_ends: t.redemptionEnds ?? "",
@@ -320,7 +378,7 @@ export function holdingsCsv(list: Holding[], now = new Date()): string {
   return stringify(rows, {
     header: true,
     columns: [
-      "parcel_apn", "address", "county", "state", "sale_date", "purchase_price", "stage", "stage_date",
+      "parcel_apn", "address", "county", "state", "sale_date", "purchase_price", "rate_won", "stage", "stage_date",
       "redemption_ends", "title_target", "payoff_if_redeemed_today", "proceeds", "realized_gain_before_costs",
       "next_step", "notes",
     ],

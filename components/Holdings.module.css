@@ -221,3 +221,12 @@
 .add button {
   justify-self: start;
 }
+
+.rateInput {
+  width: 5.5rem;
+  font: inherit;
+  font-size: 16px;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+}

@@ -6,7 +6,10 @@ import { analyzeComps } from "../app/app/model";
 import { calculateDealAnalysis, calculateMaxBid, computeParcelBid, normalizeBuyBox, propertiesToBidSheet, propertiesToCsv, redemptionPremiumPct, rescoreExisting, resolveCountyRules, InputPropertySchema, ValuationOverridesSchema, type DealAnalysisInput, type ScoredProperty } from "../lib/engine";
 import { checkRateLimit, clientKey } from "../lib/rateLimit";
 import { assessorUrlFor, buildResearchLinks } from "../lib/engine/links";
-import { addMonths, holdingTimeline, holdingsCsv, holdingsSummary, mergeHoldings, newHolding, parseSaleDate, setStage, sortHoldings } from "../lib/engine/holdings";
+import { addMonths, holdingTimeline, holdingsCsv, holdingsSummary, mergeHoldings, newHolding, parseSaleDate, setHoldingRate, setStage, sortHoldings } from "../lib/engine/holdings";
+import { lienInterestPct } from "../lib/engine/maxBid";
+import { setLotRate, newAuctionSession, lotFor } from "../lib/engine/auction";
+import { parsePercentInput, rateText } from "../lib/format";
 import {
   applyMapping,
   headerSignature,
@@ -895,6 +898,74 @@ async function run() {
     process.env.SUPPORT_EMAIL = "help@acme.example";
     assert.deepEqual(legalConfig(), { company: "Acme LLC", supportEmail: "help@acme.example", governingLaw: "Georgia", placeholder: false });
     for (const k of ["LEGAL_COMPANY_NAME", "SUPPORT_EMAIL", "LEGAL_GOVERNING_LAW"]) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+
+  // Tax lien states: the user's won rate drives what a redemption pays
+  {
+    const az = resolveCountyRules("AZ", "Maricopa").redemption!.userRate!;
+    const il = resolveCountyRules("IL", "Cook").redemption!.userRate!;
+    assert.equal(lienInterestPct(az, 0.03, 12), 0.03, "3% a year for 12 months");
+    assert.equal(lienInterestPct(az, 0.12, 1.2), 0.02, "a started month counts in full (AZ)");
+    assert.equal(lienInterestPct(il, 0.015, 7), 0.03, "Illinois: each started 6-month period earns the whole penalty");
+    assert.equal(lienInterestPct(az, 0.03, 0), 0);
+    assert.equal(resolveCountyRules("GA", "Clayton").redemption!.userRate, undefined, "deed states have no rate to enter");
+
+    // The example: a $5,000 lien won at 3%, redeemed after a year, earns about $150, not $800.
+    const lienRow = { ...bidRow, state: "AZ", county: "Maricopa", cry_out_bid: 5000 };
+    const atMax = computeParcelBid(lienRow, bidDefaults).redemptionOutlook.lien!;
+    assert.equal(atMax.rateSource, "legal-max");
+    assert.equal(atMax.interestAt12Months, 800);
+    const mine = computeParcelBid(lienRow, bidDefaults, { lienRatePct: 0.03 });
+    assert.equal(mine.redemptionOutlook.lien!.interestAt12Months, 150);
+    assert.equal(mine.redemptionOutlook.lien!.rateSource, "yours");
+    assert.equal(mine.redemptionOutlook.premiumIsMaximum, false, "with the user's rate the figure is no longer a ceiling");
+    assert.equal(computeParcelBid(lienRow, bidDefaults, { lienRatePct: 0.5 }).redemptionOutlook.lien!.ratePct, 0.16, "a rate above the legal maximum is capped");
+    const md = computeParcelBid({ ...lienRow, state: "MD", county: "Baltimore City" }, bidDefaults).redemptionOutlook.lien!;
+    assert.equal(md.rateSource, "state-default");
+    assert.equal(md.interestAt12Months, 300, "MD uses the 6% default until the county rate is entered");
+    assert.equal(computeParcelBid({ ...lienRow, state: "MD", county: "Baltimore City" }, bidDefaults, { lienRatePct: 0.24 }).redemptionOutlook.lien!.interestAt12Months, 1200, "a county-set rate is not capped at the default");
+    assert.equal(computeParcelBid(bidRow, bidDefaults).redemptionOutlook.lien, null, "deed states show no lien figures");
+    assert.equal(ValuationOverridesSchema.parse({ X: { lienRatePct: 0.03 } }).X.lienRatePct, 0.03, "the rate is kept with the parcel's overrides (and syncs)");
+
+    // Holdings: interest to date at the won rate, lien steps, CSV
+    const sale = "2026-01-15";
+    const day = (iso: string) => new Date(`${iso}T12:00:00Z`);
+    const h0 = newHolding({ parcel_id: "AZ-1", address: "1 Lien St", county: "Maricopa", state: "AZ", saleDate: sale, purchasePrice: 5000, ratePct: 0.03 });
+    assert.equal(h0.saleType, "tax_lien");
+    assert.equal(h0.ratePct, 0.03);
+    const t0 = holdingTimeline(h0, day("2027-01-10"));
+    assert.equal(t0.premiumIfRedeemedToday, 150, "a year in at 3%: $150");
+    assert.equal(t0.rateInUse?.source, "yours");
+    assert.match(t0.nextStep, /foreclose or apply for the deed/);
+    assert.doesNotMatch(t0.nextStep, /barment/, "lien holdings are not told to send a barment notice");
+    const noRate = setHoldingRate(h0, null);
+    assert.equal(holdingTimeline(noRate, day("2027-01-10")).premiumIfRedeemedToday, 800, "without a rate, the legal maximum");
+    assert.equal(setHoldingRate(h0, 0.3).ratePct, 0.16, "capped at the legal maximum");
+    assert.throws(() => setHoldingRate(h0, -1));
+    // A lien holding saved before rates existed still gets the rate terms from the pack.
+    const legacy = { ...h0, ratePct: undefined, saleType: undefined, terms: { ...h0.terms!, userRate: undefined } };
+    assert.equal(holdingTimeline(legacy, day("2027-01-10")).rateInUse?.source, "legal-max");
+    assert.match(holdingTimeline(h0, day("2029-02-01")).nextStep, /act on this lien/, "after the period: decide on foreclosure, lien can expire");
+    assert.match(holdingsCsv([h0], day("2027-01-10")), /3% a year/);
+    const gaH = newHolding({ parcel_id: "GA-9", address: "9 Deed St", county: "Clayton", state: "GA", saleDate: sale, purchasePrice: 5000, ratePct: 0.03 });
+    assert.equal(gaH.ratePct, null, "deed-state holdings ignore a rate");
+    assert.equal(holdingTimeline(gaH, day("2026-06-01")).rateInUse, null);
+    assert.equal(setHoldingRate(gaH, 0.05), gaH, "setting a rate on a deed holding changes nothing");
+    // Reminders carry the lien wording
+    const soon = buildNotifications({ holdings: [h0], list: null, auctionBudget: null, now: day("2028-12-20") });
+    assert(soon.some((n) => /Foreclosure \/ deed application opens/.test(n.body)), "reminders use the lien step");
+    // Auction Day keeps the rate on the lot
+    let sess = newAuctionSession("AZ|Maricopa|2026-01-15");
+    sess = setLotRate(sess, "AZ-1", 0.0325);
+    assert.equal(lotFor(sess, "AZ-1").rate, 0.0325);
+    assert.equal(lotFor(setLotRate(sess, "AZ-1", null), "AZ-1").rate, null);
+    // Inputs
+    assert.equal(parsePercentInput("3"), 0.03);
+    assert.equal(parsePercentInput(" 2.5 % "), 0.025);
+    assert.equal(parsePercentInput(""), null);
+    assert(Number.isNaN(parsePercentInput("abc") as number));
+    assert.equal(rateText(0.015, 6), "1.5% per 6 months");
+    assert.equal(rateText(0.03, 12), "3% a year");
   }
 
   console.log("FirstLook QA: all deterministic regression checks passed.");
