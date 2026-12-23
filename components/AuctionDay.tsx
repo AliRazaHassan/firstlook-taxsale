@@ -15,6 +15,7 @@ import {
   reopenLot,
   saleKeyFor,
   setCurrentBid,
+  setLotRate,
   type AuctionSession,
   type LotStatus,
   type ScoredProperty,
@@ -23,7 +24,7 @@ import {
   type Holding,
 } from "@/lib/engine";
 import { loadHoldings, saveHoldings } from "@/lib/client/holdingsStore";
-import { money } from "@/lib/format";
+import { money, rateText } from "@/lib/format";
 import styles from "./AuctionDay.module.css";
 
 const STORAGE_PREFIX = AUCTION_STORAGE_PREFIX;
@@ -137,6 +138,9 @@ export function AuctionDay({
             state: p.state,
             saleDate: p.sale_date,
             purchasePrice: lotFor(session, p.parcel_id).finalPrice ?? p.cry_out_bid,
+            ratePct:
+              lotFor(session, p.parcel_id).rate ??
+              (p.redemptionOutlook?.lien?.rateSource === "yours" ? p.redemptionOutlook.lien.ratePct : null),
           }),
         );
       } catch {
@@ -305,6 +309,30 @@ export function AuctionDay({
                   Next bid {money(signal.nextBid)}
                 </button>
               </div>
+              {p.redemptionOutlook?.lien ? (
+                <div className={styles.lienRow}>
+                  <label>
+                    {p.redemptionOutlook.lien.label}
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      max={p.redemptionOutlook.lien.maxPct != null ? p.redemptionOutlook.lien.maxPct * 100 : undefined}
+                      step="0.25"
+                      aria-label={`Rate for lot ${p.rank}`}
+                      placeholder={p.redemptionOutlook.lien.maxPct != null ? `max ${+(p.redemptionOutlook.lien.maxPct * 100).toFixed(2)}` : "%"}
+                      value={lot.rate != null ? +(lot.rate * 100).toFixed(3) : ""}
+                      onChange={(e) => {
+                        const v = e.target.value === "" ? null : Number(e.target.value) / 100;
+                        setSession((s) => setLotRate(s, p.parcel_id, v));
+                      }}
+                    />
+                  </label>
+                  <span className="muted">
+                    Tax lien sale: bidding is on the rate, lowest wins. Enter the rate when you win; Holdings then figures the interest at your rate. The price figures above are for the foreclose case.
+                  </span>
+                </div>
+              ) : null}
               <div className={`${styles.signal} ${styles[signal.level]}`} role="status">
                 <strong>{signal.headline}</strong>
                 <span>{signal.detail}</span>
@@ -336,6 +364,7 @@ export function AuctionDay({
                   <span>
                     <strong>{OUTCOME_LABEL[lot.status]}</strong>
                     {lot.finalPrice != null ? <> · <span className="mono">{money(lot.finalPrice)}</span></> : null}
+                    {lot.status === "won" && lot.rate != null && p.redemptionOutlook?.lien ? <> · <span className="mono">{rateText(lot.rate, p.redemptionOutlook.lien.periodMonths)}</span></> : null}
                     {overMax ? <> <span className="pill pill-danger">Over max bid</span></> : null}
                   </span>
                   <button className="btn btn-ghost" onClick={() => setSession((s) => reopenLot(s, p.parcel_id))}>Reopen</button>

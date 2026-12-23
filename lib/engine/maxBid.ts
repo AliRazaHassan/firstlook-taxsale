@@ -1,4 +1,4 @@
-import { resolveCountyRules, type RedemptionTerms } from "./countyRules";
+import { resolveCountyRules, type RedemptionTerms, type UserRateTerms } from "./countyRules";
 import type {
   MaxBidInput,
   MaxBidResult,
@@ -88,6 +88,30 @@ export function calculateMaxBid(input: MaxBidInput): MaxBidResult {
       redemptionCarry,
     },
   };
+}
+
+/**
+ * Interest a lien earns, as a fraction of the lien amount, `monthsAfterSale` after the sale at
+ * `ratePct` per rate period. Started months (or started periods) count in full, as the lien
+ * statutes count them.
+ */
+export function lienInterestPct(rate: UserRateTerms, ratePct: number, monthsAfterSale: number): number {
+  const months = Math.max(0, monthsAfterSale);
+  const pct = Math.max(0, ratePct);
+  if (months === 0) return 0;
+  const periods = rate.accrual === "monthly" ? Math.ceil(months) / rate.periodMonths : Math.ceil(months / rate.periodMonths);
+  return Math.round(pct * periods * 1e10) / 1e10;
+}
+
+/** The rate a lien model uses: the user's own when given (capped at the legal maximum), else the maximum or the state default. */
+export function lienRateInUse(terms: RedemptionTerms, userRatePct: number | null | undefined): { pct: number; source: "yours" | "legal-max" | "state-default" } | null {
+  const rate = terms.userRate;
+  if (!rate) return null;
+  if (typeof userRatePct === "number" && Number.isFinite(userRatePct) && userRatePct >= 0) {
+    return { pct: rate.maxPct != null ? Math.min(userRatePct, rate.maxPct) : userRatePct, source: "yours" };
+  }
+  if (rate.maxPct != null) return { pct: rate.maxPct, source: "legal-max" };
+  return { pct: (terms.premiumFirstYearPct * rate.periodMonths) / 12, source: "state-default" };
 }
 
 /** Premium a redeeming owner pays, as a fraction of the bid, for redemption after `monthsAfterSale`. */
@@ -194,6 +218,21 @@ export function computeParcelBid(
   });
 
   const premiumPct = terms ? redemptionPremiumPct(terms, 1) : 0;
+  const lienRate = terms ? lienRateInUse(terms, override?.lienRatePct) : null;
+  const lienAmount = safeMoney(row.cry_out_bid);
+  const lien =
+    terms?.userRate && lienRate
+      ? {
+          amount: lienAmount,
+          ratePct: lienRate.pct,
+          rateSource: lienRate.source,
+          periodMonths: terms.userRate.periodMonths,
+          maxPct: terms.userRate.maxPct,
+          kind: terms.userRate.kind,
+          label: terms.userRate.label,
+          interestAt12Months: Math.round(lienAmount * lienInterestPct(terms.userRate, lienRate.pct, 12)),
+        }
+      : null;
   const redeemedProfitAtMaxBid =
     terms?.postSaleRedemption && !isLien && result.maxBid > 0
       ? Math.round(result.maxBid * premiumPct - safeMoney(defaults.auctionFees))
@@ -211,7 +250,8 @@ export function computeParcelBid(
       periodMonths: terms?.periodMonths ?? 0,
       clearTitleMonths: terms?.clearTitleMonths ?? 0,
       premiumPctFirstYear: premiumPct,
-      premiumIsMaximum: terms?.premiumIsMaximum ?? false,
+      premiumIsMaximum: lien ? lien.rateSource === "legal-max" : (terms?.premiumIsMaximum ?? false),
+      lien,
       saleType: rules.saleType,
       redeemedProfitAtMaxBid,
       basis: terms?.basis ?? "No rule pack loaded for this jurisdiction.",

@@ -18,6 +18,8 @@ export const AuctionLotSchema = z.object({
   currentBid: Money.nullable(),
   /** Winning price when won; the price it sold to someone else for when lost (if known). */
   finalPrice: Money.nullable(),
+  /** Tax lien sales: the rate bid or won, as a fraction per rate period. */
+  rate: z.number().finite().min(0).max(1).nullable().optional(),
   updatedAt: z.string().max(40),
 });
 export type AuctionLot = z.infer<typeof AuctionLotSchema>;
@@ -83,6 +85,12 @@ function withLot(session: AuctionSession, parcelId: string, patch: Partial<Aucti
 
 export function setCurrentBid(session: AuctionSession, parcelId: string, bid: number | null, now = new Date()): AuctionSession {
   return withLot(session, parcelId, { currentBid: cleanMoney(bid) }, now);
+}
+
+/** Tax lien sales: the rate called or won on a lot (null clears it). */
+export function setLotRate(session: AuctionSession, parcelId: string, rate: number | null, now = new Date()): AuctionSession {
+  const clean = rate != null && Number.isFinite(rate) && rate >= 0 && rate <= 1 ? Math.round(rate * 1_000_000) / 1_000_000 : null;
+  return withLot(session, parcelId, { rate: clean }, now);
 }
 
 /**

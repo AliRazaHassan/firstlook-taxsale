@@ -60,6 +60,8 @@ export const ValuationOverrideSchema = z.object({
   arvConfidence: z.enum(["low", "medium"]).optional(),
   rehab: z.number().finite().min(0).max(100_000_000).optional(),
   rehabSource: z.enum(["itemized", "manual"]).optional(),
+  /** Tax lien sales: the rate the user won or expects to win, as a fraction per rate period. */
+  lienRatePct: z.number().finite().min(0).max(1).optional(),
 });
 export type ValuationOverride = z.infer<typeof ValuationOverrideSchema>;
 
@@ -79,6 +81,21 @@ export type ValuationBasis = {
   holdingMonths: number;
 };
 
+export type LienOutlook = {
+  /** Lien amount: the opening bid (taxes, interest and costs owed). */
+  amount: number;
+  /** Rate per period in use, as a fraction. */
+  ratePct: number;
+  rateSource: "yours" | "legal-max" | "state-default";
+  periodMonths: number;
+  /** Legal ceiling per period; null when the county sets the rate. */
+  maxPct: number | null;
+  kind: "bid-down" | "county-set";
+  label: string;
+  /** Interest if the owner redeems 12 months after the sale, in dollars. */
+  interestAt12Months: number;
+};
+
 export type RedemptionOutlook = {
   /** False when no rule pack is loaded for the county: the period is then not modeled at all. */
   termsKnown: boolean;
@@ -91,6 +108,8 @@ export type RedemptionOutlook = {
   saleType: "tax_deed" | "tax_lien" | "hybrid";
   /** If the owner redeems in the first year: premium on the max bid, less auction fees. Null for lien sales. */
   redeemedProfitAtMaxBid: number | null;
+  /** Lien sales with a user-set rate (AZ, IL, NJ, MD): what the lien itself earns. Null elsewhere. */
+  lien: LienOutlook | null;
   basis: string;
 };
 

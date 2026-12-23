@@ -3,7 +3,7 @@ export type { DealAnalysisInput, DealStrategy } from "./dealAnalysis";
 export { DEFAULT_BUY_BOX, normalizeBuyBox } from "./buyBox";
 export { parseTaxSaleCsv, cleanStreetAddress } from "./ingest";
 export { researchProperties } from "./research";
-export { calculateMaxBid, attachMaxBids, computeParcelBid, redemptionPremiumPct } from "./maxBid";
+export { calculateMaxBid, attachMaxBids, computeParcelBid, redemptionPremiumPct, lienInterestPct, lienRateInUse } from "./maxBid";
 export type { ParcelBid } from "./maxBid";
 export { calculateDealTruthScore, attachDealTruthScores } from "./truthScore";
 export type { DealTruthScore } from "./truthScore";
@@ -44,6 +44,7 @@ export {
   reopenLot,
   saleKeyFor,
   setCurrentBid,
+  setLotRate,
 } from "./auction";
 export type { AuctionLot, AuctionParcel, AuctionSession, AuctionSummary, BidSignal, LotStatus } from "./auction";
 export {
@@ -76,6 +77,9 @@ export {
   holdingTimeline,
   holdingsCsv,
   holdingsSummary,
+  setHoldingRate,
+  holdingUserRate,
+  isLienHolding,
   mergeHoldings,
   newHolding,
   parseSaleDate,
